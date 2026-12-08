@@ -2,6 +2,9 @@
 name: Complete 5.1.4 Lineage
 overview: Prepare a parser-agent handoff for implementing authoritative structured lineage and explanation inside PSS 5.1.4. RMCP contributes reusable ideas, corpus evidence, and acceptance cases, then becomes a thin consumer of the parser-produced explanation.
 todos:
+  - id: link-ast-symbol-scopes
+    content: Add and verify non-generating AST _symbol_query_ref links for every corresponding published def_* object tree before designing the lineage report.
+    status: pending
   - id: audit-lineage-corpus
     content: Assess the live bound-query corpus and select complete runnable examples for every lineage construct and known failure.
     status: pending
@@ -60,6 +63,39 @@ not unfinished parser 5.1.3 debt.
   - **Useful:** live-JAR invocation patterns and existing bound-query samples.
   - **Insufficient oracle:** primarily checks prose markers rather than graph topology, leaf identity, participation roles, and token proof.
 - Existing reports under [reports/panto_strict_rerun/live_2026-11-19](reports/panto_strict_rerun/live_2026-11-19) provide complete reproductions for ordered aliases, compound `IN`, cross-scope casing, query substitutions, and interface-loss adjudication.
+
+## Required precursor: link each applicable AST structure to its `def_*` tree
+
+Before establishing the structured lineage report, publish one reserved,
+non-generating `_symbol_query_ref` field on every AST structure for which the
+parser generates a published `def_*` symbol-table object tree. “Query ref” is
+the common field name even when its value is another scope kind such as
+`unionN`, `intersectN`, or `valuesN`; every value resolves through its
+corresponding `def_<reference>` key.
+
+- Assign the reference at the same parser event that allocates the symbol scope.
+  Do not infer it afterward from traversal order, nesting depth, names, aliases,
+  or global symbol-table search.
+- Include top-level and nested queries, CTE and derived-table bodies,
+  scalar/predicate subqueries, set-operation composites and members, VALUES,
+  and query-bearing DML/SCRIPT structures wherever a distinct `def_*` scope is
+  published.
+- Treat the field as AST metadata only. SQL generators and other syntax
+  renderers must not emit it or count it as a SQL child when unwrapping,
+  ordering, or validating AST map shapes.
+- Preserve it in transformed AST payloads that remain associated with the
+  original parse result. When the field is absent on older payloads, consumers
+  must retain compatibility behavior rather than guess a scope reference.
+- Add one-to-one correspondence, uniqueness, placement, and generation-
+  invariance tests before using the field as the lineage report's scope anchor.
+
+The initial lineage implementation should combine AST expression structure
+with resolution from the referenced symbol scope and existing token/location
+evidence. AST-wide node identities, SELECT-item/interface identities,
+per-occurrence links, and a separate `ast_symbol_links` sidecar remain optional
+future designs. Consider them only in a later development cycle and release if
+the simple `_symbol_query_ref` link repeatedly produces clear ambiguous or incorrect
+matches; they are not prerequisites for the first parser-owned lineage report.
 
 ## Parser-owned structured lineage
 - Add a parser result component that records:

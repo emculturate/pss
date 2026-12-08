@@ -2,7 +2,7 @@
 
 **Date:** 2026-11-11  
 **Audience:** Panto query template and snippet authors (ALR, Enroll360, Partner_Data_Platform, PDP, Pagoda, Foundation, Finaid, AMS, Program Assistant teams)  
-**Parser:** `pss-parse-5.1.4-1` (Fall-2026-Extensions; original extract report at `fab17ba`, upgrade guidance reviewed through 2026-11-11)
+**Parser:** `pss-parse-5.1.4-1` (Fall-2026-Extensions; original extract report at `fab17ba`, upgrade guidance reviewed through 2026-12-08)
 
 **Source data:** live extracts `bound_queries_11-10-2026.csv` (6,551 bound queries) and `snippets-11-10-2026.csv` (87,905 snippets), compared against `pss-parse-5.0.0-3`
 
@@ -54,9 +54,84 @@ Use this as the short author-facing handoff list when migrating to 5.1.4. For ea
 | 7 | Remove typos/stray characters (`]`, trailing `\\`, etc.). | **Pattern 7 (2 cases):** `q5128`, `s6989`. | `Pagoda / TRANSFER_COURSEWORK` and `ALR Partner Code Mapping` rows under **Pattern 7**. |
 | 8 | If alias supply depends on join extension, include the `<join_extension...>` variable and bind to a snippet declaring required aliases. | Not part of the 172-case remediation index; identify by diagnostics: `JOIN_EXTENSION_REQUIRED` (and downgraded qualified-source severe warning). | Template/bundle identity from current run outputs; see join-extension notes in this document. |
 | 9 | IN_LIST snippets must be wrapped in parentheses when parsed at `IN_LIST` endpoint. | No fixed static row subset in this file; apply to snippet records routed through `IN_LIST` endpoint. | Snippet endpoint field + snippet record ID (`sN`) in run outputs. |
-| 10 | Verification gate: parse corrected SQL/snippets on 5.1.4 and require `getFatalErrorCount()==0` (allow expected `JOIN_EXTENSION_REQUIRED` severe warnings only where applicable). | Applies to all corrected rows above (`q*`/`s*`). | Use row IDs plus domain/entity/query or bundle names from pattern tables for sign-off tracking. |
+| 10 | In Snowflake datetime functions, write date/time parts without quotes (`DATEDIFF(dd, …)`) or with single quotes (`DATEDIFF('dd', …)`). Do not use double quotes (`DATEDIFF("dd", …)`) while workplan Entry 30 is open. | Eight rows in `Investigate 514 Diffs Further.md`: **138, 193, 306, 325, 333, 346, 347, 360**. | ALR Applicant, ApplicantStarters, Inquiry, MiscellaneousOne, and MiscellaneousTwo query names in that report. |
+| 11 | Verification gate: parse corrected SQL/snippets on 5.1.4 and require `getFatalErrorCount()==0` (allow expected `JOIN_EXTENSION_REQUIRED` severe warnings only where applicable). | Applies to all corrected rows above (`q*`/`s*` and the newly reported date-part rows). | Use row IDs plus domain/entity/query or bundle names from pattern tables for sign-off tracking. |
 
 For full row-by-row detail (record ID, domain/entity/query or bundle, first error location, and first fatal message), use the index tables under **Pattern 1..7** later in this document.
+
+### Snowflake date/time-part quoting
+
+Until [workplan Entry 30](./sql-grammar-5.1.4-workplan.md#entry-30--double-quoted-snowflake-datetime-part-aliases)
+is complete, use either a bare date/time part or a single-quoted string:
+
+```sql
+-- Accepted
+DATEDIFF(dd, start_date, end_date)
+DATEDIFF('dd', start_date, end_date)
+
+-- Avoid for now
+DATEDIFF("dd", start_date, end_date)
+```
+
+In SQL, single quotes denote a string while double quotes denote a quoted
+identifier. Current 5.1.4 source already registers bare/single-quoted `dd` as
+the `DAY` alias, but the double-quoted form reaches validation with its quote
+marks intact and receives `INVALID_DATETIME_PART`. This is a parser
+normalization defect, not evidence that `dd` is an unsupported Snowflake part;
+Entry 30 owns the parser correction. Apply the same quoting rule to date/time
+parts in the other supported Snowflake datetime-function families.
+
+### Additional query-remediation rules from the 2026-11-29 review
+
+Apply these rules when a query that ran under an older parser receives new
+5.1.4 scope, ambiguity, interface, or alias diagnostics:
+
+1. **Qualify columns in multi-source queries.** When a SELECT, predicate, or
+   joined subquery can see more than one table or opaque tuple source, use the
+   intended alias (`d.src_donor_id`, `CSCS.contact_key`,
+   `intake.intake_type_label`) instead of an unqualified name. The parser cannot
+   safely infer which opaque source exports an unqualified column.
+2. **Treat every derived table and CTE as a strict interface.** An outer query
+   may reference only names explicitly selected by the child query. Columns
+   from an inner physical or tuple source do not pass through automatically.
+   Export the required value with a stable alias or move its predicate into the
+   child scope.
+3. **Do not carry raw column variables through a query boundary.** Resolve or
+   alias `<column variable>` expressions inside the child query, then use the
+   exported concrete alias outside. A derived alias is not the original tuple
+   source and cannot expose that source's private variable names.
+4. **Avoid reusing one alias for an inner source and its enclosing derived
+   query.** SQL permits nested alias shadowing, but distinct names make scope
+   errors visible and prevent authors from assuming an inner tuple remains
+   directly addressable outside the subquery.
+5. **Recheck every reference after renaming or copying a join.** Common defects
+   include stale aliases (`CAC` versus `AC`, `atem` versus `xwalk`), spelling
+   changes (`fulfillment` versus `fullfillment`), and references to an old
+   output name (`gift_date` when the child exports `gift_dt`).
+6. **Validate the final generated SQL after all substitutions.** Template
+   parsing cannot prove that query variables, join extensions, and column
+   variables will resolve to a valid concrete interface. Reparse the generated
+   statement through its production endpoint and require a complete,
+   non-partial result with no FATAL diagnostics.
+
+Expected 5.1.4 FATALs that require query remediation include:
+
+- an undeclared or out-of-scope table alias, unless a declared join-extension
+  variable intentionally defers that binding;
+- a qualified column that is not exported by the referenced derived table,
+  CTE, VALUES scope, or query alias;
+- duplicate output names in a SELECT/interface;
+- a known set-operation branch-width mismatch;
+- mixed Snowflake-only and PostgreSQL-only grammar in one statement;
+- an invalid datetime part (apart from a separately documented parser defect
+  such as Entry 30); and
+- an unrecoverable syntax error.
+
+Ambiguity involving several opaque tuple/query sources can remain a warning
+because their concrete schemas are unavailable at template-parse time. Authors
+should still qualify the intended source and revalidate the generated SQL.
+Do not weaken interface, scope, duplicate-output, or set-operation validation
+solely to reproduce the permissive behavior of 5.0.0.
 
 ### Not your problem (excluded from this document)
 
@@ -104,6 +179,49 @@ raw text diff of complete ASTs or dictionaries as the sole compatibility test.
 | **U21 - Scalar subqueries** | Expect `lookup` around scalar subquery operands, including arithmetic/function/CASE positions; the November fix restores the legacy wrapper, not a new unwrapped form. Keep child-local columns inside their child scope. Replace snapshots that encoded leaked inner references; verify genuine outer-scope mistakes still fail. |
 | **U24 - Contextual words/functions** | Remove application-side renaming/quoting workarounds needed solely for the ten known `position`, `input`, `path`, and numeric `truncate()` regressions, after testing your own templates. Preserve dedicated POSITION behavior and keep numeric TRUNCATE calls distinct from DDL TRUNCATE and planned datetime TRUNC. The s82233 waiver applies only to the confirmed unused snippet, not other live arrays. |
 | **U27 - Partial language surface** | Keep unsupported Jinja/dbt, PARSE_*/colon access, general arrays, structured DDL, and dynamic/cardinality substitutions on the compatibility checklist. Existing grammar rules do not certify every endpoint, walker path, or generator. Test the actual templates/snippets and final substituted SQL; do not enable unfinished features based on this inventory. |
+
+### Planned Entry 29 AST query-reference metadata — generator adoption notice
+
+This is a future upgrade notice, not a claim about the current 5.1.4-1
+payload. Before the parser adds its structured lineage report, every AST
+structure for which the parser generates a published `def_*` symbol-table
+object tree is planned to receive one reserved metadata field:
+
+```json
+{
+  "query": {
+    "_symbol_query_ref": "query3",
+    "... existing SQL AST children ...": "..."
+  }
+}
+```
+
+“Query ref” is the common field name even for non-query scope kinds.
+Set-operation and VALUES structures therefore use their real references
+(`unionN`, `intersectN`, or `valuesN`). The value points to the symbol table's
+published `def_<reference>` payload; for example, `query3` points to
+`def_query3` and `union1` points to `def_union1`.
+Exact placement remains subject to Entry 29 implementation tests, but the
+consumer behavior is fixed:
+
+- Treat `_symbol_query_ref` as opaque, non-generating metadata. Never render
+  the key or value as SQL.
+- Exclude the metadata entry from child counts, numeric ordering, single-child
+  unwrapping, endpoint dispatch, and validations that assume every AST-map
+  entry is SQL syntax.
+- Use the label, rather than AST traversal order or nesting depth, when an
+  application needs the corresponding symbol scope. Do not guess a label for
+  older payloads where it is absent.
+- Preserve the field when transforming and republishing an AST that remains
+  paired with its parse result. A generator whose only output is SQL may ignore
+  it.
+- Version-gate the change and require generated SQL to remain unchanged when
+  the metadata is present. Reparse transformed/generated SQL to obtain new
+  scope references; do not carry old references into a different statement.
+
+The initial contract does not add IDs to every expression or column occurrence.
+Node-level links or a separate AST/symbol-link sidecar are deferred to later
+parser releases unless scope plus token evidence repeatedly proves ambiguous.
 
 ### Scope, dictionary, and lineage consumers
 
