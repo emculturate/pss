@@ -11275,21 +11275,11 @@ public class SqlParseEventWalker extends SQLSelectParserBaseListener {
 		String functionName = ctx.function.getText();
 		int ruleIndex = ctx.getRuleIndex();
 		Map<String, Object> subMap = walker.getNodeMap(ruleIndex, walker.currentStackLevel(ruleIndex));
-		String text = ctx.level.getText();
-		String form;
-		if (ctx.level.character_literal() != null) {
-			text = stripSqlCharacterStringLiteral(text).replace("''", "'");
-			form = MUMBLE_EXTRACT_PART_FORM_STRING;
-		} else {
-			form = ctx.level.identifier() != null ? "IDENTIFIER" : MUMBLE_EXTRACT_PART_FORM_KEYWORD;
-		}
+		Map<String, Object> level = buildSnowflakeDatetimePartMetadata(ctx.level);
+		String text = (String) level.get(MUMBLE_DATETIME_PART_TEXT_KEY);
 		if (!DatetimePartRegistry.isSupported(DatetimePartRegistry.Family.ADD_DIFF, text)) {
 			diagnosticService.emitInvalidDatetimePart(functionName.toUpperCase(Locale.ROOT), ctx.level.getStart());
 		}
-		Map<String, Object> level = new LinkedHashMap<>();
-		level.put(MUMBLE_DATETIME_PART_CANONICAL_KEY, DatetimePartRegistry.canonicalize(text));
-		level.put(MUMBLE_DATETIME_PART_TEXT_KEY, text);
-		level.put(MUMBLE_DATETIME_PART_FORM_KEY, form);
 
 		Map<String, Object> function = new LinkedHashMap<>();
 		function.put(MUMBLE_FUNCTION_NAME_KEY, functionName);
@@ -11313,21 +11303,11 @@ public class SqlParseEventWalker extends SQLSelectParserBaseListener {
 		String functionName = ctx.function.getText();
 		int ruleIndex = ctx.getRuleIndex();
 		Map<String, Object> subMap = walker.getNodeMap(ruleIndex, walker.currentStackLevel(ruleIndex));
-		String text = ctx.level.getText();
-		String form;
-		if (ctx.level.character_literal() != null) {
-			text = stripSqlCharacterStringLiteral(text).replace("''", "'");
-			form = MUMBLE_EXTRACT_PART_FORM_STRING;
-		} else {
-			form = ctx.level.identifier() != null ? "IDENTIFIER" : MUMBLE_EXTRACT_PART_FORM_KEYWORD;
-		}
+		Map<String, Object> level = buildSnowflakeDatetimePartMetadata(ctx.level);
+		String text = (String) level.get(MUMBLE_DATETIME_PART_TEXT_KEY);
 		if (!DatetimePartRegistry.isSupported(DatetimePartRegistry.Family.ADD_DIFF, text)) {
 			diagnosticService.emitInvalidDatetimePart(functionName.toUpperCase(Locale.ROOT), ctx.level.getStart());
 		}
-		Map<String, Object> level = new LinkedHashMap<>();
-		level.put(MUMBLE_DATETIME_PART_CANONICAL_KEY, DatetimePartRegistry.canonicalize(text));
-		level.put(MUMBLE_DATETIME_PART_TEXT_KEY, text);
-		level.put(MUMBLE_DATETIME_PART_FORM_KEY, form);
 
 		Map<String, Object> function = new LinkedHashMap<>();
 		function.put(MUMBLE_FUNCTION_NAME_KEY, functionName);
@@ -11621,6 +11601,27 @@ public class SqlParseEventWalker extends SQLSelectParserBaseListener {
 		return metadata;
 	}
 
+	private static Map<String, Object> buildSnowflakeDatetimePartMetadata(
+			SQLSelectParserParser.Datetime_partContext ctx) {
+		Map<String, Object> metadata = new LinkedHashMap<>();
+		String raw = ctx.getText();
+		String text = normalizeExtractPartText(raw);
+		String form;
+		if (ctx.character_literal() != null) {
+			form = MUMBLE_EXTRACT_PART_FORM_STRING;
+		} else if (isDoubleQuotedSqlText(raw)) {
+			form = MUMBLE_EXTRACT_PART_FORM_QUOTED_IDENTIFIER;
+		} else if (ctx.identifier() != null) {
+			form = MUMBLE_EXTRACT_PART_FORM_IDENTIFIER;
+		} else {
+			form = MUMBLE_EXTRACT_PART_FORM_KEYWORD;
+		}
+		metadata.put(MUMBLE_DATETIME_PART_CANONICAL_KEY, DatetimePartRegistry.canonicalize(text));
+		metadata.put(MUMBLE_DATETIME_PART_TEXT_KEY, text);
+		metadata.put(MUMBLE_DATETIME_PART_FORM_KEY, form);
+		return metadata;
+	}
+
 	private void emitExtractFieldDialectAffinityWarning(Token anchor, String part) {
 		ExtractDatetimeFieldAffinity.Affinity affinity = ExtractDatetimeFieldAffinity.affinityForPart(part);
 		if (affinity == null || anchor == null) {
@@ -11754,17 +11755,34 @@ public class SqlParseEventWalker extends SQLSelectParserBaseListener {
 		}
 		raw = raw.trim();
 		if (raw.length() >= 2 && raw.charAt(0) == '\'' && raw.charAt(raw.length() - 1) == '\'') {
-			raw = raw.substring(1, raw.length() - 1);
+			return raw.substring(1, raw.length() - 1).replace("''", "'");
+		}
+		if (isDoubleQuotedSqlText(raw)) {
+			return raw.substring(1, raw.length() - 1).replace("\"\"", "\"");
 		}
 		return raw;
 	}
 
 	private static String classifyExtractPartForm(Object fieldObj) {
 		String raw = extractExtractFieldRawText(fieldObj);
-		if (raw != null && raw.trim().length() >= 2 && raw.trim().charAt(0) == '\'') {
+		if (raw == null) {
+			return MUMBLE_EXTRACT_PART_FORM_KEYWORD;
+		}
+		raw = raw.trim();
+		if (raw.length() >= 2 && raw.charAt(0) == '\'') {
 			return MUMBLE_EXTRACT_PART_FORM_STRING;
 		}
+		if (isDoubleQuotedSqlText(raw)) {
+			return MUMBLE_EXTRACT_PART_FORM_QUOTED_IDENTIFIER;
+		}
 		return MUMBLE_EXTRACT_PART_FORM_KEYWORD;
+	}
+
+	private static boolean isDoubleQuotedSqlText(String raw) {
+		return raw != null
+				&& raw.length() >= 2
+				&& raw.charAt(0) == '"'
+				&& raw.charAt(raw.length() - 1) == '"';
 	}
 
 	private static String extractExtractFieldRawText(Object fieldObj) {

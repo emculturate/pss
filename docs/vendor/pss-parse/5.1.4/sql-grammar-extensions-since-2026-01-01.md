@@ -223,18 +223,23 @@ The `level` fields have distinct purposes:
 - `text` retains the authored spelling and case, including aliases. For a
   `STRING`, it is the decoded content **without** the surrounding single
   quotes; doubled single quotes inside the literal are decoded to one quote.
-- `form` records whether the original part was a `KEYWORD`, `IDENTIFIER`, or
-  `STRING`. For example, `DaTeAdD(yEaR, ...)` also has `text=yEaR` and
-  `canonical=YEAR`, but has `form=KEYWORD`, not `STRING`. Use `form`, not the
-  contents of `text`, to distinguish the quoted and unquoted cases.
+  For a `QUOTED_IDENTIFIER`, it is likewise decoded without the surrounding
+  double quotes.
+- `form` records whether the original part was a `KEYWORD`, `IDENTIFIER`,
+  `STRING`, or `QUOTED_IDENTIFIER`. For example, `DaTeAdD(yEaR, ...)` has
+  `text=yEaR`, `canonical=YEAR`, and `form=KEYWORD`, while
+  `DATEDIFF("dd", ...)` has `text=dd`, `canonical=DAY`, and
+  `form=QUOTED_IDENTIFIER`. Use `form`, not `text`, to distinguish authored
+  quoting.
 
 Consumers generating SQL should preserve `function_name` and `level.text`, use
 the signature's argument order, emit `KEYWORD` and `IDENTIFIER` text without
-string quotes, and emit `STRING` text as a single-quoted SQL literal with
-embedded single quotes doubled. Do not replace an authored alias with its
-canonical name when preserving source spelling. The current SQL generator
-does **not** yet handle `datetime_function`; this is guidance for consumers,
-not a claim of parser-provided round-trip generation.
+string quotes, emit `STRING` text as a single-quoted SQL literal with embedded
+single quotes doubled, and emit `QUOTED_IDENTIFIER` text between double quotes
+with embedded double quotes doubled. Do not replace an authored alias with its
+canonical name when preserving source spelling. The current SQL generator does
+**not** yet handle `datetime_function`; this is guidance for consumers, not a
+claim of parser-provided round-trip generation.
 
 `level` is metadata, not a column reference. Traverse `increment` and `value`
 as ordinary expressions: their column references and substitutions retain

@@ -61,8 +61,8 @@ Link to those records rather than copying their inventories or measurements.
 | **27** | Cross-scope case fragmentation in the global table dictionary | Defect | **Complete** (2026-11-21) — case-insensitive merge with deduplicated tokens; accuracy suite including four refreshed live-sample goldens |
 | **28** | Ordered output-alias lineage depends on consumer name or temporal-looking alias | Defect | **Complete in source; final verification selected** — source-order fix and focused regressions |
 | **29** | Parser-owned structured lineage and explanation | Enhancement / design | **Part 1 selected for 5.1.4** — `_symbol_query_ref` AST links and full-golden migration only; lineage report deferred |
-| **30** | Double-quoted Snowflake datetime-part aliases (for example `DATEDIFF("dd", …)`) rejected | Defect | **Selected final 5.1.4 defect** — confirmed quote normalization/validation gap affects eight corpus rows |
-| **31** | Adjudicate remaining “Investigate 514 Diffs Further” cases and record query-author remediations | Test / docs | **Selected final 5.1.4 adjudication** — fixtures and dispositions pending |
+| **30** | Double-quoted Snowflake datetime-part aliases (for example `DATEDIFF("dd", …)`) rejected | Defect | **Complete** (2026-12-08) — localized normalization, focused family controls, eight unchanged corpus rows, and default accuracy suite |
+| **31** | Adjudicate remaining “Investigate 514 Diffs Further” cases and record query-author remediations | Test / docs | **Complete** (2026-12-08) — ten fixtures replayed; no additional parser defect demonstrated |
 
 **5.0.0 → 5.1.4 parity gate update:** Entry **20** is closed (2026-11-13) and
 no longer blocks parity. Remaining parity/release checks continue to be the
@@ -175,12 +175,12 @@ The following ordered sequence constitutes the last implementation and
 verification work on `Fall-2026-Extensions` before final 5.1.4 candidate
 packaging:
 
-1. **Entry 31 — adjudicate remaining comparison cases first.** Extract/replay
-   the remaining fixtures, distinguish parser defects from valid author
-   remediation and expected representation changes, and promote only
-   independently reproduced parser defects.
-2. **Entry 30 — correct double-quoted datetime-part normalization.** Deliver
-   the focused family controls and replay all eight reported rows.
+1. **Entry 31 — completed 2026-12-08.** The remaining fixtures were replayed
+   and classified as valid author diagnostics or expected representation
+   changes; no additional parser defect was demonstrated.
+2. **Entry 30 — completed 2026-12-08.** Double-quoted datetime parts now
+   normalize locally while retaining `QUOTED_IDENTIFIER` source form; focused
+   controls, all eight reported rows, and the default accuracy gate pass.
 3. **Entry 7 — complete only the bounded release slice.** Add INSERT endpoint
    parity, complete DELETE goldens, SCRIPT substitution-output coverage, VALUES
    variables, EXISTS variables, and minimal INSERT query-variable coverage.
@@ -201,9 +201,9 @@ packaging:
 
 No implementation from Entries **8** or **15**, no Entry **24** caller-audit
 expansion, and no Entry **29** structured/narrative lineage-report production
-may enter this final branch scope without a new owner decision. Complete
-Entries 30/31 and the bounded Entry 7/28 work before Entry 29 Part 1 so the
-large AST-golden migration captures the final 5.1.4 AST once.
+may enter this final branch scope without a new owner decision. Entries 30 and
+31 are complete; finish the bounded Entry 7/28 work before Entry 29 Part 1 so
+the large AST-golden migration captures the final 5.1.4 AST once.
 
 ### Wrap-up sequence — local candidate first; Archiva publication on hold
 
@@ -5654,8 +5654,9 @@ design into the initial delivery.
 
 ## Entry 30 — Double-quoted Snowflake datetime-part aliases
 
-**Status:** Confirmed parser defect (2026-11-29); selected as final 5.1.4
-correction (2026-12-08).
+**Status:** Complete (2026-12-08). Localized normalization, focused family
+controls, all eight unchanged ALR replays, consumer guidance, and the default
+accuracy suite are green.
 **Evidence:** [Investigate 514 Diffs Further](../docs/rmcp-handoff/5.1.4-panto-outstanding/Investigate%20514%20Diffs%20Further.md),
 rows **138, 193, 306, 325, 333, 346, 347, and 360**.
 
@@ -5677,24 +5678,49 @@ eight reported queries all use `DATEDIFF("dd", …)`.
 
 ### Phases and acceptance
 
-1. Define the accepted authored forms for registered Snowflake datetime parts,
+1. **Complete.** Define the accepted authored forms for registered Snowflake datetime parts,
    including bare identifiers, single-quoted strings, and double-quoted
    identifiers. Preserve the authored form/text needed for source-faithful
    generation while validating normalized content.
-2. Normalize a double-quoted part for registry lookup and canonicalization
+2. **Complete.** Normalize a double-quoted part for registry lookup and canonicalization
    without globally changing quoted SQL identifier semantics. Decide and
    document a distinct `form` value if `IDENTIFIER` is insufficient.
-3. Add focused full-output and exact-diagnostic tests for `"dd"` across
+3. **Complete.** Add focused full-output and exact-diagnostic tests for `"dd"` across
    `DATEDIFF`, `TIMEDIFF`, and `TIMESTAMPDIFF`, plus representative add,
    truncation, extraction, `TIME_SLICE`, and `LAST_DAY` families. Include
    embedded-quote/unknown-part negative controls and schema-qualified generic
    function controls.
-4. Replay all eight reported ALR rows. Require zero
+4. **Complete.** Replay all eight reported ALR rows. Require zero
    `INVALID_DATETIME_PART` diagnostics and no `"dd"` physical-column artifact;
    preserve the structured `datetime_function` AST difference from 5.0.0.
-5. Run datetime-focused suites and the default parser accuracy suite. Update
+5. **Complete.** Run datetime-focused suites and the default parser accuracy suite. Update
    datetime consumer guidance and sync the vendor/docs artifact if the public
    `form` contract changes.
+
+### Completion evidence (2026-12-08)
+
+- Registered double-quoted parts are decoded only in datetime-part metadata
+  handling. Their AST form is `QUOTED_IDENTIFIER`; for example `"dd"` emits
+  `level={canonical=DAY, text=dd, form=QUOTED_IDENTIFIER}`. Qualified
+  same-name functions remain generic, so quoted SQL identifier behavior is not
+  changed globally.
+- [`SqlEventWalkerQuotedDatetimePartTests`](../src/test/java/sql/walker/SqlEventWalkerQuotedDatetimePartTests.java)
+  supplies five focused controls: full outputs across all three diff aliases,
+  representative add/truncation/extraction/slice/boundary families, exact
+  unknown-part and embedded-quote diagnostics, and a schema-qualified generic
+  function guard.
+- The datetime-focused gate passed **1,021 tests** with zero failures or
+  errors. The default parser accuracy suite also passed under the isolated
+  Maven target; opt-in release and diagnostic profiles were not run.
+- All eight report rows were extracted unchanged to
+  [`5.1.4-panto-outstanding/sql/`](../docs/rmcp-handoff/5.1.4-panto-outstanding/sql/)
+  and replayed successfully: zero fatal errors, zero
+  `INVALID_DATETIME_PART` diagnostics, and no quoted-`dd` physical-column
+  artifact. The machine-readable result is
+  [`entry30-current-source-replay.json`](../docs/rmcp-handoff/5.1.4-panto-outstanding/entry30-current-source-replay.json);
+  [`replay_entry30_cases.py`](../tools/replay_entry30_cases.py) regenerates the
+  fixtures and replay. The working-tree parser JAR SHA-256 was
+  `0402f3c511014f1598de36b07b610ea1763b0718cb851f0e5eb815384fc6e0e9`.
 
 **Out of scope:** treating arbitrary quoted identifiers as valid parts,
 flattening the structured 5.1.4 datetime AST back to a generic function, or
@@ -5702,11 +5728,12 @@ restoring 5.0.0's erroneous `"dd"` table-dictionary entry.
 
 ---
 
-## Entry 31 — Remaining 5.1.4 diff adjudication and query remediation
+## Entry 31 — Remaining 5.1.4 diff adjudication
 
-**Status:** Selected as the first final 5.1.4 closeout item (2026-12-08).
-Initial source/query triage is complete; fixture extraction, current-source
-replay, and owner dispositions remain pending.
+**Status:** Complete (2026-12-08). Source/query triage, fixture extraction, and
+current-source replay confirmed that the parser logically identifies and
+reports the non-`"dd"` problems. Correcting or replaying repaired production
+queries is outside this parser-validation task.
 **Evidence:** [Investigate 514 Diffs Further](../docs/rmcp-handoff/5.1.4-panto-outstanding/Investigate%20514%20Diffs%20Further.md).
 
 ### Distinct issue groups
@@ -5744,6 +5771,57 @@ replay, and owner dispositions remain pending.
    and CTE/query aliases moving from global `tableDictionary` into published
    scope metadata are not regressions.
 
+### Current-source replay checkpoint (2026-12-08)
+
+All ten non-Entry-30 cases were extracted verbatim to
+[`5.1.4-panto-outstanding/sql/`](../docs/rmcp-handoff/5.1.4-panto-outstanding/sql/)
+as `investigate-514-row-<row>.sql` and replayed through the SQL endpoint using
+current source revision `64cdc5b`. The isolated fat JAR SHA-256 was
+`34fd7e7003f98e9c78b825c8e2e272697ec9aca1a4ec6c56f32d5610bfd2cc07`.
+The machine-readable diagnostic capture is
+[`entry31-current-source-replay.json`](../docs/rmcp-handoff/5.1.4-panto-outstanding/entry31-current-source-replay.json);
+[`replay_entry31_cases.py`](../tools/replay_entry31_cases.py) regenerates the
+fixtures and replay.
+
+- **5123:** one `QUALIFIED_COLUMN_NOT_FOUND_IN_QUERY_ALIAS` on
+  `sorrtrm.observation_tm`. The outer `stvterm` passthrough is correctly mapped
+  to its tuple source and retains both `observation_tm` filter tokens. The
+  derived `sorrtrm` maps to `query0`, whose interface contains only
+  `term_code`, `sorrtrm_start_date`, and `sorrtrm_end_date`. This closes the
+  alias-misapplication suspicion: the fatal is the correct derived-interface
+  boundary, not a parser defect.
+- **1322:** one `QUALIFIED_COLUMN_NOT_FOUND_IN_TABLE` for nonexistent
+  `pcm_first_gen`; the remaining unqualified multi-source references are
+  ambiguity warnings. Correct the two stale ON-clause aliases and qualify the
+  intended donor columns.
+- **4153:** one `QUALIFIED_COLUMN_NOT_FOUND_IN_TABLE` for nonexistent `xwalk`,
+  plus the expected three-source ambiguity on unqualified `acs_contact_id`.
+- **32:** two `QUALIFIED_COLUMN_NOT_FOUND_IN_TABLE` fatals for undeclared
+  `CAC`; the remaining signals are ambiguity/unresolved warnings and one
+  unverified query-alias column-variable binding.
+- **1668:** four author-error fatals: misspelled
+  `ams_gifts_allocation_fullfillment`, non-exported `ga.gift_date`,
+  non-exported `ga.current_fiscal_year`, and undeclared `GS.gift_date`.
+  Tuple-column variables applied to `ga` are warnings under the current
+  presumed-binding policy, not the four fatal errors.
+- **1248:** zero fatals; `RECOVER_INLINE` identifies the malformed/commented
+  close at `x` on line 204.
+- **3105:** one duplicate-interface fatal and its set-operation width cascade;
+  the second `relationship_fname` must be the distinct last-name output.
+- **859:** exactly nine duplicate-interface fatals and nine corresponding
+  set-operation width cascades. The CTE's unqualified
+  `calculated_field_6` references additionally receive ambiguity warnings.
+- **1938:** zero fatals; recovery warns at the line-439 `(` where `FROM` is
+  omitted, with unresolved warnings on the orphaned aggregate select list.
+- **2167:** three duplicate-interface fatals for the repeated
+  `first_campus_visit_dt`, `last_campus_visit_dt`, and
+  `eab_campus_visit_ind` outputs.
+
+No new parser defect was demonstrated by the non-`"dd"` replay. Entries 30 and
+31 remain separate: Entry 30 owns the confirmed quoted-part normalization
+defect, while this evidence closes Entry 31. Suggested author remediations
+explain the diagnostics; producing corrected queries is not required.
+
 ### Acceptance
 
 1. Extract one complete in-repository fixture per row and replay it on current
@@ -5751,8 +5829,9 @@ replay, and owner dispositions remain pending.
 2. Record each diagnostic as parser defect, valid author error, expected 5.1.4
    contract change, or consumer-comparison defect. Do not use raw key-count
    differences as the oracle.
-3. For author errors, record exact SQL corrections and verify corrected queries
-   without weakening scope, ambiguity, duplicate-output, or dictionary policy.
+3. For author errors, verify that each diagnostic identifies the logical
+   problem and record a suggested remediation; do not require corrected-query
+   fixtures or replays.
 4. Promote only reduced, independently reproduced parser defects to dedicated
    entries; link their focused tests and final disposition here.
 

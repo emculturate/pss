@@ -70,6 +70,8 @@ public final class MumbleConstants {
     public static final String MUMBLE_EXTRACT_PART_KEY = "part";
     public static final String MUMBLE_EXTRACT_PART_FORM_KEY = "part_form";
     public static final String MUMBLE_EXTRACT_PART_FORM_KEYWORD = "KEYWORD";
+    public static final String MUMBLE_EXTRACT_PART_FORM_IDENTIFIER = "IDENTIFIER";
+    public static final String MUMBLE_EXTRACT_PART_FORM_QUOTED_IDENTIFIER = "QUOTED_IDENTIFIER";
     public static final String MUMBLE_EXTRACT_PART_FORM_STRING = "STRING";
     public static final String MUMBLE_EXTRACT_SOURCE_KEY = "source";
     public static final String MUMBLE_EXTRACT_SOURCE_TYPE_KEY = "source_type";

@@ -54,32 +54,29 @@ Use this as the short author-facing handoff list when migrating to 5.1.4. For ea
 | 7 | Remove typos/stray characters (`]`, trailing `\\`, etc.). | **Pattern 7 (2 cases):** `q5128`, `s6989`. | `Pagoda / TRANSFER_COURSEWORK` and `ALR Partner Code Mapping` rows under **Pattern 7**. |
 | 8 | If alias supply depends on join extension, include the `<join_extension...>` variable and bind to a snippet declaring required aliases. | Not part of the 172-case remediation index; identify by diagnostics: `JOIN_EXTENSION_REQUIRED` (and downgraded qualified-source severe warning). | Template/bundle identity from current run outputs; see join-extension notes in this document. |
 | 9 | IN_LIST snippets must be wrapped in parentheses when parsed at `IN_LIST` endpoint. | No fixed static row subset in this file; apply to snippet records routed through `IN_LIST` endpoint. | Snippet endpoint field + snippet record ID (`sN`) in run outputs. |
-| 10 | In Snowflake datetime functions, write date/time parts without quotes (`DATEDIFF(dd, …)`) or with single quotes (`DATEDIFF('dd', …)`). Do not use double quotes (`DATEDIFF("dd", …)`) while workplan Entry 30 is open. | Eight rows in `Investigate 514 Diffs Further.md`: **138, 193, 306, 325, 333, 346, 347, 360**. | ALR Applicant, ApplicantStarters, Inquiry, MiscellaneousOne, and MiscellaneousTwo query names in that report. |
-| 11 | Verification gate: parse corrected SQL/snippets on 5.1.4 and require `getFatalErrorCount()==0` (allow expected `JOIN_EXTENSION_REQUIRED` severe warnings only where applicable). | Applies to all corrected rows above (`q*`/`s*` and the newly reported date-part rows). | Use row IDs plus domain/entity/query or bundle names from pattern tables for sign-off tracking. |
+| 10 | No author change is required for registered double-quoted Snowflake date/time parts on the completed 5.1.4 parser. For compatibility with older candidate builds, use a bare part (`DATEDIFF(dd, …)`) or a single-quoted part (`DATEDIFF('dd', …)`). | Entry 30 closed the parser defect for rows **138, 193, 306, 325, 333, 346, 347, 360**. | ALR Applicant, ApplicantStarters, Inquiry, MiscellaneousOne, and MiscellaneousTwo query names in that report. |
+| 11 | Verification gate: parse corrected SQL/snippets on 5.1.4 and require `getFatalErrorCount()==0` (allow expected `JOIN_EXTENSION_REQUIRED` severe warnings only where applicable). | Applies to author-corrected `q*`/`s*` rows above; the eight Entry 30 date-part rows pass unchanged. | Use row IDs plus domain/entity/query or bundle names from pattern tables for sign-off tracking. |
 
 For full row-by-row detail (record ID, domain/entity/query or bundle, first error location, and first fatal message), use the index tables under **Pattern 1..7** later in this document.
 
 ### Snowflake date/time-part quoting
 
-Until [workplan Entry 30](./sql-grammar-5.1.4-workplan.md#entry-30--double-quoted-snowflake-datetime-part-aliases)
-is complete, use either a bare date/time part or a single-quoted string:
+[Workplan Entry 30](./sql-grammar-5.1.4-workplan.md#entry-30--double-quoted-snowflake-datetime-part-aliases)
+is complete. The 5.1.4 parser accepts all three registered-part forms:
 
 ```sql
--- Accepted
 DATEDIFF(dd, start_date, end_date)
 DATEDIFF('dd', start_date, end_date)
-
--- Avoid for now
 DATEDIFF("dd", start_date, end_date)
 ```
 
 In SQL, single quotes denote a string while double quotes denote a quoted
-identifier. Current 5.1.4 source already registers bare/single-quoted `dd` as
-the `DAY` alias, but the double-quoted form reaches validation with its quote
-marks intact and receives `INVALID_DATETIME_PART`. This is a parser
-normalization defect, not evidence that `dd` is an unsupported Snowflake part;
-Entry 30 owns the parser correction. Apply the same quoting rule to date/time
-parts in the other supported Snowflake datetime-function families.
+identifier. The completed parser preserves that distinction in the structured
+AST while validating the decoded content: the double-quoted example emits
+`level={canonical=DAY, text=dd, form=QUOTED_IDENTIFIER}`. Older candidate
+builds that predate Entry 30 incorrectly emit `INVALID_DATETIME_PART`; use the
+bare or single-quoted spelling only when compatibility with those builds is
+required.
 
 ### Additional query-remediation rules from the 2026-11-29 review
 
