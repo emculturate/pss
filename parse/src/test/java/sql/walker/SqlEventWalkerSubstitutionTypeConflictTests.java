@@ -372,6 +372,9 @@ public class SqlEventWalkerSubstitutionTypeConflictTests extends AbstractSqlPars
 				"{SCRIPT={1={data={}}, 2={<shared>={*=[[@8,40:40='*',<291>,1:40]]}}}}",
 				"{SCRIPT={1={query0={v1=[[@3,19:20='v1',<459>,1:19]]}}, 2={query0={*=[[@8,40:40='*',<291>,1:40]]}}}}",
 				"{SCRIPT={1={def_query0={query_dictionary={v1=[[@3,19:20='v1',<459>,1:19]]}, table_dictionary={data={}}, interface={v1=[{name=<shared>, type=predicand}]}}}, 2={def_query0={query_dictionary={*=[[@8,40:40='*',<291>,1:40]]}, table_dictionary={<shared>={*=[[@8,40:40='*',<291>,1:40]]}}, interface={*=[{name=*, table_ref=*}]}}}}}");
+		Assert.assertEquals("Array Output Collectors are wrong",
+				"{SCRIPT={1={queryInterface=[v1]}, 2={queryInterface=[*]}}}",
+				String.valueOf(extractor.getArrayOutputCollectorsMap()));
 	}
 
 	private void assertConflictDiagnostics(

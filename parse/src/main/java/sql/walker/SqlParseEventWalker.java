@@ -4059,6 +4059,8 @@ public class SqlParseEventWalker extends SQLSelectParserBaseListener {
 
 		@Override
 		public void exitValues_row( SQLSelectParserParser.Values_rowContext ctx) {
+			emitUnsupportedDirectValuesCellVariableFatals(ctx);
+
 			int ruleIndex = ctx.getRuleIndex();
 
 			Integer stackLevel = walker.currentStackLevel(ruleIndex);
@@ -4081,6 +4083,37 @@ public class SqlParseEventWalker extends SQLSelectParserBaseListener {
 			int parentRuleIndex = ctx.getParent().getRuleIndex();
 			Integer parentStackLevel = walker.currentStackLevel(parentRuleIndex);
 			walker.addToParent(parentRuleIndex, parentStackLevel, item);
+		}
+
+		private void emitUnsupportedDirectValuesCellVariableFatals(
+				SQLSelectParserParser.Values_rowContext valuesRowContext) {
+			for (SQLSelectParserParser.Row_value_expressionContext cellContext
+					: valuesRowContext.in_value_list().row_value_expression()) {
+				SQLSelectParserParser.Nonparenthesized_value_expression_primaryContext valueContext =
+						cellContext.nonparenthesized_value_expression_primary();
+				if (valueContext == null || valueContext.variable_identifier() == null) {
+					continue;
+				}
+				SQLSelectParserParser.Variable_identifierContext variableContext =
+						valueContext.variable_identifier();
+				Token token = variableContext.getStart();
+				String variableName = variableContext.getText();
+				String diagCode = walker.getDiagnosticCode(
+						SqlASTWalkerHelper.DIAG_SQL_VALUES_CELL_VARIABLE_UNSUPPORTED);
+				String diagTemplate = walker.getDiagnosticMessage(
+						SqlASTWalkerHelper.DIAG_SQL_VALUES_CELL_VARIABLE_UNSUPPORTED);
+				String diagMessage = String.format(
+						diagTemplate,
+						variableName,
+						String.valueOf(token.getLine()),
+						String.valueOf(token.getCharPositionInLine()));
+				walker.addWalkerFatal(
+						diagCode,
+						diagMessage,
+						token.getLine(),
+						token.getCharPositionInLine(),
+						variableName);
+			}
 		}
 
 		@Override

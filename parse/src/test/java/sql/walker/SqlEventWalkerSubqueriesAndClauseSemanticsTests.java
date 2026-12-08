@@ -3724,6 +3724,9 @@ public class SqlEventWalkerSubqueriesAndClauseSemanticsTests extends AbstractSql
 				extractor.getQueryColumnDictionaryMap().toString());
 		Assert.assertEquals("Symbol Table is wrong", "{def_query0={query_dictionary={concentration_desc=[[@11,63:80='concentration_desc',<459>,1:63]], concentration_code=[[@5,25:42='concentration_code',<459>,1:25]], active_ind=[[@15,90:99='active_ind',<459>,1:90]]}, table_dictionary={bnr_stvmajr={stvmajr_desc=[[@7,45:45='s',<459>,1:45]], stvmajr_valid_concentratn_ind=[[@20,126:126='s',<459>,1:126]], stvmajr_code=[[@1,7:7='s',<459>,1:7]]}}, filters=[{name=stvmajr_valid_concentratn_ind, table_ref=s}], interface={concentration_desc=[{name=stvmajr_desc, table_ref=s}], concentration_code=[{name=stvmajr_code, table_ref=s}], active_ind=[]}, table_alias={s=bnr_stvmajr}}}",
 				extractor.getSymbolTable().toString());
+		Assert.assertEquals("Array Output Collectors are wrong",
+				"{SQL={queryInterface=[concentration_desc, concentration_code, active_ind]}}",
+				String.valueOf(extractor.getArrayOutputCollectorsMap()));
 	}
 
 

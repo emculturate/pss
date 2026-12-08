@@ -103,6 +103,8 @@ public final class SqlASTWalkerHelper extends AbstractASTWalkerHelper {
 				"SQL_STATEMENT_MIXED_DIALECT_GRAMMAR";
 		public static final String DIAG_SQL_SUBSTITUTION_VARIABLE_TYPE_CONFLICT =
 				"SQL_SUBSTITUTION_VARIABLE_TYPE_CONFLICT";
+		public static final String DIAG_SQL_VALUES_CELL_VARIABLE_UNSUPPORTED =
+				"SQL_VALUES_CELL_VARIABLE_UNSUPPORTED";
 		public static final String DIAG_SQL_QUERY_VARIABLE_PRESUMED_OUTPUT_COLUMNS =
 				"SQL_QUERY_VARIABLE_PRESUMED_OUTPUT_COLUMNS";
 		public static final String TEMP_SET_OPERATION_INTERFACE_SUMMARY_MAP_KEY = "_tmp_set_operation_interface_summary_map";
@@ -308,6 +310,10 @@ public final class SqlASTWalkerHelper extends AbstractASTWalkerHelper {
 				 DIAG_SQL_INVALID_DATETIME_PART,
 				 "INVALID_DATETIME_PART",
 				 "Invalid date/time part %s for %s at (l:%s c:%s).");
+		 registerDiagnostic(
+				 DIAG_SQL_VALUES_CELL_VARIABLE_UNSUPPORTED,
+				 "VALUES_CELL_VARIABLE_UNSUPPORTED",
+				 "Substitution variable '%s' at (l:%s c:%s) is not supported in a VALUES matrix cell; literal substitution variables are not implemented.");
 		 registerDiagnostic(
 				 DIAG_SQL_PIVOT_IN_IDENTIFIER_REFERENCE,
 				 "PIVOT_IN_IDENTIFIER_REFERENCE",

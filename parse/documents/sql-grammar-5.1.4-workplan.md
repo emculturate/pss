@@ -38,7 +38,7 @@ Link to those records rather than copying their inventories or measurements.
 | **4** | Snowflake `ARRAY` syntax and functions (5.1–5.12) | Enhancement | **Complete** (2026-11-19) — Slices A–F closed within the release scope below |
 | **5** | Simple Jinja / dbt substitutions (6.1–6.4) | Enhancement | **Not started** |
 | **6** | Deep Jinja / SCRIPT prefix *(optional)* (7.x) | Enhancement | **Not started** |
-| **7** | Panto variable types × parser endpoints — test backlog (8.1–8.2) | Test / docs | **Final 5.1.4 bounded slice selected** (2026-12-08); broader matrix deferred |
+| **7** | Panto variable types × parser endpoints — test backlog (8.1–8.2) | Test / docs | **Bounded 5.1.4 slice complete** (2026-12-08); broader matrix deferred |
 | **8** | Panto cardinality & grammar-safe dynamic AST expansion (9.x) | Enhancement (exploratory) | **Deferred beyond 5.1.4** |
 | **9** | DDL structured options (`IF NOT EXISTS`, `OR REPLACE`, …) | Enhancement | **Not started** |
 | **10** | SQL statement generator — post-milestone completion | Enhancement | **Not started** (milestone ✅) |
@@ -181,11 +181,13 @@ packaging:
 2. **Entry 30 — completed 2026-12-08.** Double-quoted datetime parts now
    normalize locally while retaining `QUOTED_IDENTIFIER` source form; focused
    controls, all eight reported rows, and the default accuracy gate pass.
-3. **Entry 7 — complete only the bounded release slice.** Add INSERT endpoint
-   parity, complete DELETE goldens, SCRIPT substitution-output coverage, VALUES
-   variables, EXISTS variables, and minimal INSERT query-variable coverage.
-   DDL substitution testing and the exhaustive type × endpoint matrix remain
-   deferred.
+3. **Entry 7 — completed 2026-12-08 within the bounded release slice.** INSERT
+   endpoint parity, complete DELETE goldens, SCRIPT substitution-output
+   coverage, EXISTS variables, and minimal INSERT query-variable coverage now
+   have complete extractor goldens. A direct variable used as an entire
+   `VALUES` cell reports positioned fatal `VALUES_CELL_VARIABLE_UNSUPPORTED`;
+   literal-variable support was not added. DDL substitution testing and the
+   exhaustive type × endpoint matrix remain deferred.
 4. **Entry 28 — verify and close the implemented ordered-alias fix.** Run its
    focused alias/scope suite and include it in the final default accuracy gate;
    do not expand ordered-alias semantics.
@@ -201,8 +203,8 @@ packaging:
 
 No implementation from Entries **8** or **15**, no Entry **24** caller-audit
 expansion, and no Entry **29** structured/narrative lineage-report production
-may enter this final branch scope without a new owner decision. Entries 30 and
-31 are complete; finish the bounded Entry 7/28 work before Entry 29 Part 1 so
+may enter this final branch scope without a new owner decision. Entries 30, 31,
+and bounded Entry 7 are complete; finish Entry 28 before Entry 29 Part 1 so
 the large AST-golden migration captures the final 5.1.4 AST once.
 
 ### Wrap-up sequence — local candidate first; Archiva publication on hold
@@ -3944,7 +3946,7 @@ Further 7.x (`{% if %}`, macros, filters, dbt_utils) — add when phase activate
 
 ## Entry 7 — Panto variable types × parser endpoints (tests)
 
-**Status:** Bounded final 5.1.4 test slice selected (2026-12-08); broader
+**Status:** Bounded final 5.1.4 test slice complete (2026-12-08); broader
 endpoint/type matrix deferred. This is engineering coverage, not new grammar.
 
 **Theme:** Seven substitution `type=` values × sixteen parse endpoints — fill golden gaps.
@@ -3953,19 +3955,23 @@ endpoint/type matrix deferred. This is engineering coverage, not new grammar.
 
 | Endpoint | Gap |
 |----------|-----|
-| `INSERT` | No INSERT endpoint parity test vs `SQL` |
-| `DELETE` | Smoke only — extend golden parity |
-| `SCRIPT` | No angle-bracket subs in SCRIPT-scoped outputs |
+| `INSERT` | Closed — SQL/INSERT endpoint parity has complete extractor goldens, including a minimal query variable |
+| `DELETE` | Closed — complete extractor goldens plus positioned Snowflake diagnostic |
+| `SCRIPT` | Closed — per-statement substitution and array-output goldens |
 | `DDL` | Subs in DDL templates — only if product needs |
-| `VALUES` | No matrix/cell `<var>` endpoint test |
+| `VALUES` | Closed for 5.1.4 — a direct variable cell reports positioned fatal `VALUES_CELL_VARIABLE_UNSUPPORTED`; variables nested in supported cell expressions retain their established predicand behavior |
 | `LITERAL` | N/A (document only) |
 
-**8.2 type × grammar gaps (summary):** `EXISTS <var>`; minimal `INSERT … <queryVar>`; VALUES matrix `<var>`; defer Jinja predicand to **Entry 5.2**.
+**8.2 bounded dispositions:** existing `EXISTS <var>` tuple behavior, minimal
+`INSERT … <queryVar>` query typing, and direct `VALUES`-cell variable rejection
+are covered with complete goldens and exact diagnostics. Jinja predicands remain
+deferred to **Entry 5.2**.
 
-**Selected 5.1.4 slice:** INSERT endpoint parity against SQL, complete DELETE
-goldens, SCRIPT substitution-output coverage, VALUES variables, EXISTS
-variables, and minimal INSERT query-variable coverage. Use full output goldens
-and exact diagnostics under the established endpoint conventions.
+**Completion evidence:** focused VALUES/array-expression regressions: 1,088
+passed; default accuracy gate (`mvn -pl parse -Pisolated-build test`): 5,496
+tests, 0 failures, 0 errors, 62 skipped. All selected positive cases assert full
+extractor outputs; diagnostics assert code, severity, position, source token,
+and readable message text.
 
 **Deferred:** exhaustive seven-type × sixteen-endpoint enumeration and
 traceability accounting, DDL substitution templates, Jinja predicands, and any

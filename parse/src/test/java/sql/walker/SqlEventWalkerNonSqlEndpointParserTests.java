@@ -8,6 +8,7 @@ import errorhandling.ParseErrorCollector;
 import errorhandling.ParseSyntaxErrorContext;
 import static mumble.SQLParserEndPoints.SQLPARSER_DDL_TREE_KEY;
 import static mumble.SQLParserEndPoints.SQLPARSER_DELETE_TREE_KEY;
+import static mumble.SQLParserEndPoints.SQLPARSER_INSERT_TREE_KEY;
 import static mumble.SQLParserEndPoints.SQLPARSER_SQL_TREE_KEY;
 import static mumble.SQLParserEndPoints.SQLPARSER_TRUNCATE_TREE_KEY;
 import static mumble.SQLParserEndPoints.SQLPARSER_TUPLE_TREE_KEY;
@@ -2970,6 +2971,80 @@ public class SqlEventWalkerNonSqlEndpointParserTests extends AbstractSqlParseEve
 	}
 
 	@Test
+	public void insertStatementEndpointMatchesSqlEndpointWithFullGoldensTest() {
+		final String query = "INSERT INTO target_table (a, b) SELECT s.x, s.y FROM source_table s WHERE s.active = 1";
+
+		SqlParseEventWalker sqlExtractor = runSQLParsertest(query, parse(query));
+		SqlParseEventWalker insertExtractor = runInsertEndPointParsertest(query, parse(query));
+		assertNoWalkerDiagnostics(sqlExtractor);
+		assertNoWalkerDiagnostics(insertExtractor);
+
+		final String statement = "{insert={preamble=insert_into, from={from={table={alias=s, table=source_table}}, where={condition={left={column={name=active, table_ref=s}}, right={literal=1}, operator==}}, select={1={column={name=x, table_ref=s}}, 2={column={name=y, table_ref=s}}}}, target_table={table={alias=null, table=target_table}}, columns={1={column={name=a, table_ref=null}}, 2={column={name=b, table_ref=null}}}}}";
+		final String outputInterface = "[a, b]";
+		final String substitutions = "{}";
+		final String tableDictionary = "{target_table={a=[[@4,26:26='a',<459>,1:26]], b=[[@6,29:29='b',<459>,1:29]]}, source_table={x=[[@9,39:39='s',<459>,1:39]], active=[[@20,74:74='s',<459>,1:74]], y=[[@13,44:44='s',<459>,1:44]]}}";
+		final String queryDictionary = "{query0={x=[[@11,41:41='x',<459>,1:41]], y=[[@15,46:46='y',<459>,1:46]]}, insert1={a=[[@4,26:26='a',<459>,1:26]], b=[[@6,29:29='b',<459>,1:29]]}}";
+		final String symbolTable = "{def_insert1={query_dictionary={a=[[@4,26:26='a',<459>,1:26]], b=[[@6,29:29='b',<459>,1:29]]}, table_dictionary={target_table={a=[[@4,26:26='a',<459>,1:26]], b=[[@6,29:29='b',<459>,1:29]]}}, def_query0={query_dictionary={x=[[@11,41:41='x',<459>,1:41]], y=[[@15,46:46='y',<459>,1:46]]}, table_dictionary={source_table={x=[[@9,39:39='s',<459>,1:39]], active=[[@20,74:74='s',<459>,1:74]], y=[[@13,44:44='s',<459>,1:44]]}}, filters=[{name=active, table_ref=s}], interface={x=[{name=x, table_ref=s}], y=[{name=y, table_ref=s}]}, table_alias={s=source_table}}, interface={a=[{name=x, table_ref=query0}], b=[{name=y, table_ref=query0}]}}}";
+
+		assertFullExtractorOutputs(sqlExtractor,
+				"{SQL=" + statement + "}",
+				outputInterface,
+				substitutions,
+				tableDictionary,
+				queryDictionary,
+				symbolTable,
+				"{SQL={queryInterface=[a, b]}}");
+		assertFullExtractorOutputs(insertExtractor,
+				"{INSERT=" + statement + "}",
+				outputInterface,
+				substitutions,
+				tableDictionary,
+				queryDictionary,
+				symbolTable,
+				"{SQL={queryInterface=[a, b]}}");
+		Assert.assertEquals("INSERT endpoint subtree should match SQL endpoint subtree",
+				sqlExtractor.getAsTree().get(SQLPARSER_SQL_TREE_KEY).toString(),
+				insertExtractor.getAsTree().get(SQLPARSER_INSERT_TREE_KEY).toString());
+	}
+
+	@Test
+	public void insertQueryVariableEndpointParityWithFullGoldensTest() {
+		final String query = "INSERT INTO target_table (a, b) <query variable>";
+
+		SqlParseEventWalker sqlExtractor = runSQLParsertest(query, parse(query));
+		SqlParseEventWalker insertExtractor = runInsertEndPointParsertest(query, parse(query));
+		assertNoWalkerDiagnostics(sqlExtractor);
+		assertNoWalkerDiagnostics(insertExtractor);
+
+		final String statement = "{insert={preamble=insert_into, from={substitution={name=<query variable>, type=query}}, target_table={table={alias=null, table=target_table}}, columns={1={column={name=a, table_ref=null}}, 2={column={name=b, table_ref=null}}}}}";
+		final String outputInterface = "[a, b]";
+		final String substitutions = "{<query variable>=query}";
+		final String tableDictionary = "{target_table={a=[[@4,26:26='a',<459>,1:26]], b=[[@6,29:29='b',<459>,1:29]]}}";
+		final String queryDictionary = "{insert0={a=[[@4,26:26='a',<459>,1:26]], b=[[@6,29:29='b',<459>,1:29]]}}";
+		final String symbolTable = "{def_insert0={query_dictionary={a=[[@4,26:26='a',<459>,1:26]], b=[[@6,29:29='b',<459>,1:29]]}, table_dictionary={target_table={a=[[@4,26:26='a',<459>,1:26]], b=[[@6,29:29='b',<459>,1:29]]}}, interface={a=[], b=[]}}}";
+
+		assertFullExtractorOutputs(sqlExtractor,
+				"{SQL=" + statement + "}",
+				outputInterface,
+				substitutions,
+				tableDictionary,
+				queryDictionary,
+				symbolTable,
+				"{SQL={queryInterface=[a, b]}}");
+		assertFullExtractorOutputs(insertExtractor,
+				"{INSERT=" + statement + "}",
+				outputInterface,
+				substitutions,
+				tableDictionary,
+				queryDictionary,
+				symbolTable,
+				"{SQL={queryInterface=[a, b]}}");
+		Assert.assertEquals("INSERT query-variable subtree should match across endpoints",
+				sqlExtractor.getAsTree().get(SQLPARSER_SQL_TREE_KEY).toString(),
+				insertExtractor.getAsTree().get(SQLPARSER_INSERT_TREE_KEY).toString());
+	}
+
+	@Test
 	public void truncateStatementEndpointMatchesDdlEndpointTest() {
 		final String query = "TRUNCATE TABLE tab1";
 
@@ -3004,22 +3079,75 @@ public class SqlEventWalkerNonSqlEndpointParserTests extends AbstractSqlParseEve
 
 	@Test
 	public void deleteStatementEndpointMatchesSqlEndpointWithUsingSubqueryTest() {
-		// Snowflake DELETE (no RETURNING) routes through delete_snowflake_expression.
-		// The sql endpoint no longer accepts DELETE without RETURNING; compare delete endpoint to itself.
 		final String query = "DELETE FROM t USING (SELECT id FROM t2) s WHERE t.id = s.id";
 
 		final SQLSelectParserParser deleteParser = parse(query);
 		SqlParseEventWalker deleteExtractor = runDeleteEndPointParsertest(query, deleteParser);
+		assertNoWalkerDiagnostics(deleteExtractor);
 
-		System.out.println("AST: " + deleteExtractor.getAsTree());
-		System.out.println("Interface: " + deleteExtractor.getInterface());
-		System.out.println("SubMap: " + deleteExtractor.getSubstitutionsMap());
-		System.out.println("TableDict: " + deleteExtractor.getTableColumnDictionaryMap());
-		System.out.println("QueryColDict: " + deleteExtractor.getQueryColumnDictionaryMap());
-		System.out.println("SymbolTable: " + deleteExtractor.getSymbolTable());
+		assertDiagnosticAtPosition(
+				deleteExtractor.getSnippet(),
+				"STATEMENT_SNOWFLAKE_DIALECT_GRAMMAR",
+				ParseDiagnostic.Severity.WARNING,
+				"delete_snowflake_expression at (l:1 c:0) is recognized as Snowflake-specific grammar.",
+				null,
+				1,
+				0);
+		assertFullExtractorOutputs(
+				deleteExtractor,
+				"{DELETE={delete={table={alias=null, table=t}, using={1={table={alias=s, query={select={1={column={name=id, table_ref=null}}}, from={table={alias=null, table=t2}}}}}}, where={condition={left={column={name=id, table_ref=t}}, right={column={name=id, table_ref=s}}, operator==}}}}}",
+				"[]",
+				"{}",
+				"{t={id=[[@12,48:48='t',<459>,1:48]]}, t2={id=[[@6,28:29='id',<459>,1:28]]}}",
+				"{query0={id=[[@6,28:29='id',<459>,1:28], [@16,55:55='s',<459>,1:55]]}}",
+				"{def_delete1={query_dictionary={}, table_dictionary={t={id=[[@12,48:48='t',<459>,1:48]]}}, def_query0={query_dictionary={id=[[@6,28:29='id',<459>,1:28], [@16,55:55='s',<459>,1:55]]}, table_dictionary={t2={id=[[@6,28:29='id',<459>,1:28]]}}, interface={id=[{name=id, table_ref=t2}]}}, filters=[{name=id, table_ref=t}, {name=id, table_ref=s}], interface=null, table_alias={s=query0}}}",
+				"{SQL={queryInterface=[]}}");
+	}
 
-		Assert.assertNotNull("DELETE endpoint should produce a result",
-				deleteExtractor.getAsTree().get(SQLPARSER_DELETE_TREE_KEY));
+	@Test
+	public void valuesEndpointMatrixCellVariableReportsUnsupportedFatalWithFullGoldensTest() {
+		final String query = "(VALUES (1, <cell>), (2, 3))";
+		SqlParseEventWalker extractor = runValuesStatementEndParsertest(query, parse(query));
+
+		assertDiagnosticAtPosition(
+				extractor.getSnippet(),
+				"VALUES_CELL_VARIABLE_UNSUPPORTED",
+				ParseDiagnostic.Severity.FATAL,
+				"Substitution variable '<cell>' at (l:1 c:12) is not supported in a VALUES matrix cell; literal substitution variables are not implemented.",
+				"<cell>",
+				1,
+				12);
+
+		assertFullExtractorOutputs(
+				extractor,
+				"{VALUES={values={matrix={1={row={1={literal=1}, 2={substitution={name=<cell>}}}}, 2={row={1={literal=2}, 2={literal=3}}}}}}}",
+				"[$1, $2]",
+				"{}",
+				"{}",
+				"{values0={$1=[[@2,8:8='(',<287>,1:8], [@8,21:21='(',<287>,1:21]], $2=[[@2,8:8='(',<287>,1:8], [@8,21:21='(',<287>,1:21]]}}",
+				"{def_values0={query_dictionary={$1=[[@2,8:8='(',<287>,1:8], [@8,21:21='(',<287>,1:21]], $2=[[@2,8:8='(',<287>,1:8], [@8,21:21='(',<287>,1:21]]}, interface={$1=[], $2=[]}}}",
+				"{SQL={queryInterface=[$1, $2]}}");
+	}
+
+	private void assertFullExtractorOutputs(
+			SqlParseEventWalker extractor,
+			String ast,
+			String outputInterface,
+			String substitutions,
+			String tableDictionary,
+			String queryDictionary,
+			String symbolTable,
+			String arrayOutputCollectors) {
+		Assert.assertEquals("AST is wrong", ast, extractor.getAsTree().toString());
+		Assert.assertEquals("Interface is wrong", outputInterface, extractor.getInterface().toString());
+		Assert.assertEquals("Substitution List is wrong", substitutions, extractor.getSubstitutionsMap().toString());
+		Assert.assertEquals("Table Dictionary is wrong", tableDictionary,
+				extractor.getTableColumnDictionaryMap().toString());
+		Assert.assertEquals("Query Column Dictionary is wrong", queryDictionary,
+				extractor.getQueryColumnDictionaryMap().toString());
+		Assert.assertEquals("Symbol Table is wrong", symbolTable, extractor.getSymbolTable().toString());
+		Assert.assertEquals("Array Output Collectors are wrong", arrayOutputCollectors,
+				String.valueOf(extractor.getArrayOutputCollectorsMap()));
 	}
 
 
