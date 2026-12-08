@@ -59,8 +59,8 @@ Link to those records rather than copying their inventories or measurements.
 | **25** | Datetime story gaps: TRUNCATE alias, complete part coverage, function-specific subsets, and shared-alias affinity | Defect / story completion | **Complete** (2026-11-21) — focused datetime regressions and default accuracy suite |
 | **26** | Unicode string-literal preservation in MCP and bulk preprocessing | Defect | **Complete** (2026-11-21) — focused tests and default accuracy suite |
 | **27** | Cross-scope case fragmentation in the global table dictionary | Defect | **Complete** (2026-11-21) — case-insensitive merge with deduplicated tokens; accuracy suite including four refreshed live-sample goldens |
-| **28** | Ordered output-alias lineage depends on consumer name or temporal-looking alias | Defect | **Complete in source; final verification selected** — source-order fix and focused regressions |
-| **29** | Parser-owned structured lineage and explanation | Enhancement / design | **Part 1 selected for 5.1.4** — `_symbol_query_ref` AST links and full-golden migration only; lineage report deferred |
+| **28** | Ordered output-alias lineage depends on consumer name or temporal-looking alias | Defect | **Complete** (closed 2026-12-08) — source-order fix, focused regressions, and default accuracy gate green |
+| **29** | Parser-owned structured lineage and explanation | Enhancement / design | **Deferred beyond 5.1.4** (owner decision 2026-12-08) — including `_symbol_query_ref` precursor and full lineage report |
 | **30** | Double-quoted Snowflake datetime-part aliases (for example `DATEDIFF("dd", …)`) rejected | Defect | **Complete** (2026-12-08) — localized normalization, focused family controls, eight unchanged corpus rows, and default accuracy suite |
 | **31** | Adjudicate remaining “Investigate 514 Diffs Further” cases and record query-author remediations | Test / docs | **Complete** (2026-12-08) — ten fixtures replayed; no additional parser defect demonstrated |
 
@@ -147,11 +147,10 @@ gates listed below, and is not whole-release certification.
 
 - **Entries 27–29 — additional 5.1.4 handoffs**
   - Entry 27 cross-scope dictionary casing — **CLOSED** (accuracy gate 2026-11-21).
-  - Entry 28 ordered-alias source-order fix — complete in source; focused and
-    final-default verification are selected for branch closeout.
-  - Entry 29 — only the AST `_symbol_query_ref` precursor and its staged
-    complete-golden migration are selected. Structured/narrative lineage-report
-    production remains deferred.
+  - Entry 28 ordered-alias source-order fix — **CLOSED** (focused and default
+    accuracy verification 2026-12-08).
+  - Entry 29 — entirely deferred beyond 5.1.4, including the AST
+    `_symbol_query_ref` precursor and its staged complete-golden migration.
 
 **Latest scope reduction — deferred beyond 5.1.4, not release prerequisites:**
 - **Entry 7 beyond the bounded final slice:** the broad seven-type ×
@@ -162,8 +161,9 @@ gates listed below, and is not whole-release certification.
   scope-aware diagnostic rework.
 - **Entry 24 follow-up audit:** the reported IN-list defect remains closed;
   the bounded shared-frame caller audit is future hardening, not a release gate.
-- **Entry 29 beyond Part 1:** lineage graph/report, narrative explanation,
-  node-level identities, occurrence links, and optional sidecar designs.
+- **Entry 29, entirely:** `_symbol_query_ref`, its complete-golden migration,
+  lineage graph/report, narrative explanation, node-level identities,
+  occurrence links, and optional sidecar designs.
 
 Their detailed backlogs remain below for a later release. This reduction does
 not remove Entry 4's array-specific matrix requirements, the approved Entry 11
@@ -188,24 +188,22 @@ packaging:
    `VALUES` cell reports positioned fatal `VALUES_CELL_VARIABLE_UNSUPPORTED`;
    literal-variable support was not added. DDL substitution testing and the
    exhaustive type × endpoint matrix remain deferred.
-4. **Entry 28 — verify and close the implemented ordered-alias fix.** Run its
-   focused alias/scope suite and include it in the final default accuracy gate;
-   do not expand ordered-alias semantics.
-5. **Entry 29 Part 1 — add AST-to-symbol references last.** Implement
-   `_symbol_query_ref` for every AST structure corresponding to a published
-   `def_*` tree, prove correspondence and generator non-emission, and migrate
-   the full AST-golden fleet incrementally under the approved owner-review
-   process. Do not produce the full lineage report in this release.
-6. **Final gate and packaging.** Run the default parser accuracy suite after
-   the complete AST-golden migration, resolve only demonstrated regressions,
-   then build and checksum the parser/docs/agent-kit candidate under the
-   unpublished local-candidate process below.
+4. **Entry 28 — completed 2026-12-08.** The 33-test focused alias/scope suite
+   and the 5,496-test default accuracy gate are green; ordered-alias semantics
+   were not expanded.
+5. **Entry 29 — deferred beyond 5.1.4 by owner decision 2026-12-08.** Neither
+   the `_symbol_query_ref` precursor nor the structured/narrative lineage report
+   is required for this release. Avoid the broad AST-golden migration during
+   final closeout.
+6. **Final gate and packaging.** Use the current parser implementation as the
+   final 5.1.4 baseline, resolve only demonstrated regressions, then build and
+   checksum the parser/docs/agent-kit candidate under the unpublished
+   local-candidate process below.
 
-No implementation from Entries **8** or **15**, no Entry **24** caller-audit
-expansion, and no Entry **29** structured/narrative lineage-report production
-may enter this final branch scope without a new owner decision. Entries 30, 31,
-and bounded Entry 7 are complete; finish Entry 28 before Entry 29 Part 1 so
-the large AST-golden migration captures the final 5.1.4 AST once.
+No implementation from Entries **8**, **15**, or **29**, and no Entry **24**
+caller-audit expansion may enter this final branch scope without a new owner
+decision. Entries 30, 31, bounded Entry 7, and Entry 28 are complete; no parser
+implementation remains before final 5.1.4 closeout and packaging.
 
 ### Wrap-up sequence — local candidate first; Archiva publication on hold
 
@@ -5470,9 +5468,9 @@ quoted identifiers, or relaxing query-scope visibility.
 
 ## Entry 28 — Ordered select-alias lineage invariance
 
-**Status:** Source-order fix and focused alias/scope regressions complete in
-source (2026-11-21); focused rerun and final default-suite verification selected
-for 5.1.4 branch closeout (2026-12-08).
+**Status:** Complete (closed 2026-12-08). The source-order fix and focused
+alias/scope regressions were implemented 2026-11-21; final closeout verification
+passed without further parser changes.
 **Reports:** [consumer-alias iteration-order finding](<./514 defect and enhancement requirements/ordered-alias-iteration-order-defect.md>)
 and [temporal-name finding](<./514 defect and enhancement requirements/ordered-alias-temporal-name-resolution-defect.md>).
 
@@ -5512,6 +5510,15 @@ query-dictionary golden was updated for the changed map iteration order.
    scope controls; run existing ordered-alias and scope regressions and update
    the consumer policy guide if the contract changes.
 
+**Closeout evidence (2026-12-08):**
+- `SqlEventWalkerSelectListOrderedAliasRefTests`: 33 passed, 0 failures/errors.
+- Default accuracy gate (`mvn -pl parse -Pisolated-build test`): 5,496 tests,
+  0 failures, 0 errors, 62 skipped.
+- The focused matrix covers both reported reproductions, qualified and
+  unqualified origins, expression/substitution/scalar-query origins, window
+  consumers, and forward-reference negative controls. The source-order policy
+  remains unchanged.
+
 **Out of scope:** making forward aliases visible or bypassing existing
 scope/ambiguity rules merely to force a `queryN` reference.
 
@@ -5519,10 +5526,11 @@ scope/ambiguity rules merely to force a `queryN` reference.
 
 ## Entry 29 — Parser-owned structured lineage and explanation
 
-**Status:** Part 1 selected for final 5.1.4 work: `_symbol_query_ref`
-AST-to-`def_*` references, generator non-emission, correspondence assertions,
-and incremental complete-golden migration. Structured lineage/report production
-and its acceptance thresholds are deferred to a future release.
+**Status:** Entirely deferred beyond 5.1.4 by owner decision 2026-12-08.
+This includes `_symbol_query_ref` AST-to-`def_*` references, generator
+non-emission, correspondence assertions, incremental complete-golden migration,
+and structured lineage/report production. Retain the approved design below for
+a future parser upgrade; none of it is a 5.1.4 release prerequisite.
 **Handoff:** [complete 5.1.4 lineage plan](<./514 defect and enhancement requirements/complete-5.1.4-lineage-plan.md>).
 
 ### Goal and dependencies

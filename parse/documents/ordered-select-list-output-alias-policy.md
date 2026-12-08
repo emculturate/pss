@@ -86,7 +86,10 @@ Any grammar production that can appear as a `select_item` and receive an output 
 | Window output (prior item) | `ROW_NUMBER() … AS prior_alias` | Window / OVER deps per window policy |
 | Scalar subquery | `(SELECT …) AS prior_alias` | Nested `def_queryN` + grounded closure; **Step 1 contract goldens** ✅ — see [Finalize plan](#finalize-plan--scalar-subquery-origin-contract) |
 
-**Contract status:** scalar subquery origin has smoke tests (`orderedAliasFromScalarSubqueryInArithmeticConsumerTest`, `orderedAliasFromScalarSubqueryInWindowPartitionByTest`) but not yet full six-extractor goldens. Forward-ref negative: `orderedAliasFromScalarSubqueryUnresolvedTest`.
+**Contract status:** scalar subquery origin has full six-extractor goldens
+(`orderedAliasFromScalarSubqueryInArithmeticConsumerTest`,
+`orderedAliasFromScalarSubqueryInWindowPartitionByTest`). Forward-ref negative:
+`orderedAliasFromScalarSubqueryUnresolvedTest`.
 
 ---
 
