@@ -2,7 +2,6 @@
 
 **Status:** ✅ Done (Aug 2026) — default `parse/` suite verified **`9d06616`** (`mvn clean test`: 1564 run, 0 failures, 0 errors, 3 skipped)  
 **Priority:** P2 (historical — Phase 17 complete)  
-**Parent:** [symbol-table-resolution-consolidation-worklist.md](symbol-table-resolution-consolidation-worklist.md) §17.6.9  
 **Depends on:** **17.6.8** ✅ (window archive lists + interim `query_dictionary` merge)  
 **Related:** Query-backed FROM operand placement — accepted goldens (**17.7.11** abandoned)
 
@@ -89,7 +88,9 @@ For every **window function that is itself an interface output** (a SELECT-list 
 
 ### Locked contract tests (modifier matrix)
 
-`SqlEventWalkerPivotUnpivotTests` — **do not fork**; golden changes require user review per [relational-modifier-resolution.mdc](../../.cursor/rules/relational-modifier-resolution.mdc).
+`SqlEventWalkerPivotUnpivotTests` — **do not fork**; golden changes require
+parser-owner review under the repository's relational-modifier resolution
+policy.
 
 | Test | Modifier | Window placement | `OVER` refs |
 |------|----------|------------------|-------------|

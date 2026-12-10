@@ -121,6 +121,10 @@
                   <zipfileset file="${project.basedir}/../docs/vendor/pss-parse/${pss.parse.api.version}/pss-parse-docs.manifest.json"
                               fullpath="pss-parse-docs.manifest.json"/>
                 </zip>
+                <exec executable="python3" failonerror="true">
+                  <arg value="${project.basedir}/../scripts/check-agent-kit-links.py"/>
+                  <arg value="${project.build.directory}/${project.artifactId}-${project.version}-agent-kit.zip"/>
+                </exec>
               </target>
             </configuration>
           </execution>

@@ -12,8 +12,10 @@ every listed feature was absent in 5.0.0. Changes explicitly compared with
 5.0.0-3 are identified below. The 5.1.4 symbol-table contracts remain applicable
 in 5.1.4. Planned work is not shipped functionality.
 
-**Consumer actions:** [Panto 5.1.4 upgrade checks](https://github.com/emculturate/pss/blob/Fall-2026-Extensions/parse/documents/panto-template-remediation-5.1.4.md#dependent-application-upgrade-checks-delivered-behavior-through-2026-11-11)
-uses the change IDs below to identify required application checks.
+**Consumer actions:** Use the change IDs below to identify required application
+checks. In particular, verify endpoint selection, diagnostic handling,
+symbol-table format compatibility, and SQL generation for every implemented ID
+that the application exercises.
 
 **Build artifacts:** Packaging the current `parse/` module produces:
 
@@ -175,7 +177,7 @@ is implied.
   QUALIFY retains clause precedence over an implicit alias followed by a
   join-extension variable; an explicit `AS qualify` remains an alias.
   The 517 independent cases in
-  [SqlEventWalkerContextualKeywordTests](../src/test/java/sql/walker/SqlEventWalkerContextualKeywordTests.java)
+  `SqlEventWalkerContextualKeywordTests`
   compare six complete output goldens and exact diagnostics through both
   direct-walker and production-access paths, including simple, extended,
   and mixed QUALIFY condition substitutions. The 31 previously omitted
@@ -277,11 +279,9 @@ Deferred datetime work:
 - SQL statement generator support for `datetime_function` remains deferred to
   Entry 10.
 
-The original q5866 DATEADD query remains clean; broader full-corpus release
-validation and release-note packaging are tracked in Entry 1 Slice F release
-tasks. The
-[consumer date/time section](https://github.com/emculturate/pss/blob/Fall-2026-Extensions/parse/documents/panto-template-remediation-5.1.4.md#dependent-application-upgrade-checks-datetime-ast-changes-planned)
-should be read with this delivered/deferred split.
+The original q5866 DATEADD query remains clean. Consumers should validate the
+delivered function families above separately from deferred SQL statement
+generator support: successful parsing does not establish generation parity.
 
 Do not promote the following to delivered support: Entry 2 quoted unaliased
 PIVOT outputs; Entry 3 full PARSE_* / colon semi-structured access; Entry 4 general
@@ -310,11 +310,9 @@ Canonical contracts:
 [window policy](./phase-17.6.9-window-query-dictionary-policy.md),
 [modifier policy](./relational-modifier-resolution-policy.md), and
 [duplicate outputs](./set-operation-interface-duplicate-output-names-policy.md).
-The [master workplan](https://github.com/emculturate/pss/blob/Fall-2026-Extensions/parse/documents/sql-grammar-5.1.4-workplan.md) remains authoritative for
-open work. Counts from different runners/checkpoints are not interchangeable;
-the latest green test run is not a new whole-corpus 5.0.0-versus-5.1.4 comparison.
-These repository-only links use GitHub URLs so they remain usable from the
-vendor/JAR mirror, which does not bundle the workplan or Panto remediation index.
+This document records shipped consumer behavior, not open internal work. Counts
+from different runners/checkpoints are not interchangeable; the latest green
+test run is not a new whole-corpus 5.0.0-versus-5.1.4 comparison.
 
 ---
 
@@ -457,7 +455,7 @@ vendor/JAR mirror, which does not bundle the workplan or Panto remediation index
 - **`date_part_expression`** — `DATE_PART(field FROM source)` and `DATE_PART(field, source)` use the same dedicated metadata/source contract, with case-insensitive `DATE_PART` lexer.
 - **Metadata isolation** — A bare date part such as `year` produces scalar `part=year`, never a column map. Metadata alone must not add physical-column dependencies or ambiguous/unresolved-column diagnostics. Genuine source columns, including a real qualified `a.year`, remain dependencies. Schema-qualified calls such as `custom.date_part(a.year, a.ts)` remain generic routines whose arguments are real value expressions.
 - **Related metadata slots** — DATEADD/TIMEADD/TIMESTAMPADD, DATEDIFF/TIMEDIFF/TIMESTAMPDIFF, DATE_TRUNC, datetime TRUNC, TIME_SLICE, and LAST_DAY keep their part slots separate from value expressions. NEXT_DAY/PREVIOUS_DAY similarly isolate weekday metadata. TIME_SLICE accepts both bare and quoted START/END boundaries.
-- **Regression guard** — [SqlEventWalkerDatetimeMetadataTests](../src/test/java/sql/walker/SqlEventWalkerDatetimeMetadataTests.java) supplies 578 independent, realistic queries across these 14 function names: canonical parts, extraction-specific fields, bare/quoted forms, representative aliases/case variants, weekdays, boundaries, schema-qualified routine controls, and both original RMCP DATE_PART queries. Each checks six complete output goldens and exact structured diagnostics through both the direct walker and production access API. This is parser/lineage coverage, not execution against each database dialect.
+- **Regression guard** — `SqlEventWalkerDatetimeMetadataTests` supplies 578 independent, realistic queries across these 14 function names: canonical parts, extraction-specific fields, bare/quoted forms, representative aliases/case variants, weekdays, boundaries, schema-qualified routine controls, and both original RMCP DATE_PART queries. Each checks six complete output goldens and exact structured diagnostics through both the direct walker and production access API. This is parser/lineage coverage, not execution against each database dialect.
 
 ---
 

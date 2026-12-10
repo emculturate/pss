@@ -2,7 +2,8 @@
 
 This document is the authoritative mental model for how **table dictionaries** and **query dictionaries** collect column-reference token strings during SQL parse walking. Use it to guard refactors: changes that violate these rules are regressions unless this document is updated deliberately.
 
-Related implementation notes: [symbol-table-resolution-consolidation-worklist.md](symbol-table-resolution-consolidation-worklist.md) (Phase 5+ publish contract, global vs `def_queryN` snapshots).
+The global-versus-`def_queryN` publish contract is fully defined below; no
+repository-internal implementation worklist is required to consume it.
 
 ---
 
