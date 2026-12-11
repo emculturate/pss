@@ -5,7 +5,7 @@
   "compareReport": "reports/panto_strict_rerun/live_2026-11-19/queries/rmcp-panto-extracted-queries-compare-latest.json",
   "versions": {
     "baseline": "5.0.0-3",
-    "candidate": "5.1.4"
+    "candidate": "5.1.5"
   },
   "rows": 6549,
   "verdicts": {

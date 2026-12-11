@@ -7,6 +7,8 @@ import java.util.stream.Collectors;
 
 import com.google.gson.JsonObject;
 
+import sql.PssParseVersions;
+
 /**
  * Bulk stdin transport: reads raw UTF-8 SQL from stdin and writes the same parse envelope MCP clients
  * expect, without embedding SQL in JSON.
@@ -39,7 +41,7 @@ public final class SqlParseBulk {
             JsonObject result = SqlParseMcpSupport.parseAndFormatWithTransport(
                     endPoint, sql, SqlParseMcpSupport.TRANSPORT_BULK);
             JsonObject meta = new JsonObject();
-            meta.addProperty("versionTag", "5.1.4");
+            meta.addProperty("versionTag", PssParseVersions.API_VERSION);
             result.add("rmcpParserMeta", meta);
             System.out.println(SqlParseMcpSupport.gson().toJson(result));
         } catch (RuntimeException e) {

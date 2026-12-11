@@ -5,7 +5,7 @@
 **Audience and version**
 
 - Consumer guide for services that read and interpret PSS symbol tables.
-- Applies to symbol tables produced by the PSS SQL Parser JAR **version 5.1.4 or greater**.
+- Applies to symbol tables produced by the PSS SQL Parser JAR **API version 5.1.5** (compatible with **5.1.4+** output on the `513` wire format).
 
 **What it is**
 

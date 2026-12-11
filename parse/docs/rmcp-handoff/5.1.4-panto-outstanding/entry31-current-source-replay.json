@@ -1,6 +1,6 @@
 {
   "sourceRevision": "64cdc5bfdba3cbb35f69981d44c7d4ee80faa18c",
-  "parserJar": "parse/target-maven/pss-parse-5.1.4-1-fat.jar",
+  "parserJar": "parse/target-maven/pss-parse-5.1.5-1-fat.jar",
   "parserJarSha256": "34fd7e7003f98e9c78b825c8e2e272697ec9aca1a4ec6c56f32d5610bfd2cc07",
   "endpoint": "SQL",
   "cases": [

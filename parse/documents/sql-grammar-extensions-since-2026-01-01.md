@@ -1,6 +1,6 @@
 # SQL grammar, AST, and validation changes since 2026-01-01
 
-**Reviewed through:** 2026-11-16, branch `Fall-2026-Extensions`, current 5.1.4-1 development line.
+**Reviewed through:** 2026-12-11, branch `Fall-2026-Extensions`, current **5.1.5-1** development line.
 
 **Scope:** Grammar and lexer changes since the last pre-2026 snapshot
 (`f49203f`, 2025-12-31), plus consumer-visible summer/fall AST, symbol-table,
@@ -21,9 +21,9 @@ that the application exercises.
 
 | Artifact | Role |
 |----------|------|
-| `target/pss-parse-5.1.4-1.jar` | Main parser + runtime classes |
-| `target/pss-parse-5.1.4-1-tests.jar` | Test utilities (`classifier: tests`) |
-| `target/pss-parse-5.1.4-1-fat.jar` | Standalone jar-with-dependencies (Python/JS callers) |
+| `target/pss-parse-5.1.5-1.jar` | Main parser + runtime classes |
+| `target/pss-parse-5.1.5-1-tests.jar` | Test utilities (`classifier: tests`) |
+| `target/pss-parse-5.1.5-1-fat.jar` | Standalone jar-with-dependencies (Python/JS callers) |
 
 The opt-in `isolated-build` profile writes to `target-maven/` instead of
 `target/`, avoiding IDE auto-build interference. Workspace testing is configured

@@ -1,8 +1,10 @@
 # Panto template and snippet remediation for PSS 5.1.4 validation
 
+**Open tracking:** [sql-grammar-5.1.5-workplan.md](./sql-grammar-5.1.5-workplan.md) — **Entry 17**. This file remains the detailed pattern catalog and row index (evidence archive).
+
 **Date:** 2026-11-11  
 **Audience:** Panto query template and snippet authors (ALR, Enroll360, Partner_Data_Platform, PDP, Pagoda, Foundation, Finaid, AMS, Program Assistant teams)  
-**Parser:** `pss-parse-5.1.4-1` (Fall-2026-Extensions; original extract report at `fab17ba`, upgrade guidance reviewed through 2026-12-08)
+**Parser:** `pss-parse-5.1.5-1` (Fall-2026-Extensions; original extract report at `fab17ba`, compared historically against `pss-parse-5.0.0-3`)
 
 **Source data:** live extracts `bound_queries_11-10-2026.csv` (6,551 bound queries) and `snippets-11-10-2026.csv` (87,905 snippets), compared against `pss-parse-5.0.0-3`
 
@@ -55,7 +57,7 @@ Use this as the short author-facing handoff list when migrating to 5.1.4. For ea
 | 8 | If alias supply depends on join extension, include the `<join_extension...>` variable and bind to a snippet declaring required aliases. | Not part of the 172-case remediation index; identify by diagnostics: `JOIN_EXTENSION_REQUIRED` (and downgraded qualified-source severe warning). | Template/bundle identity from current run outputs; see join-extension notes in this document. |
 | 9 | IN_LIST snippets must be wrapped in parentheses when parsed at `IN_LIST` endpoint. | No fixed static row subset in this file; apply to snippet records routed through `IN_LIST` endpoint. | Snippet endpoint field + snippet record ID (`sN`) in run outputs. |
 | 10 | No author change is required for registered double-quoted Snowflake date/time parts on the completed 5.1.4 parser. For compatibility with older candidate builds, use a bare part (`DATEDIFF(dd, …)`) or a single-quoted part (`DATEDIFF('dd', …)`). | Entry 30 closed the parser defect for rows **138, 193, 306, 325, 333, 346, 347, 360**. | ALR Applicant, ApplicantStarters, Inquiry, MiscellaneousOne, and MiscellaneousTwo query names in that report. |
-| 11 | Verification gate: parse corrected SQL/snippets on 5.1.4 and require `getFatalErrorCount()==0` (allow expected `JOIN_EXTENSION_REQUIRED` severe warnings only where applicable). | Applies to author-corrected `q*`/`s*` rows above; the eight Entry 30 date-part rows pass unchanged. | Use row IDs plus domain/entity/query or bundle names from pattern tables for sign-off tracking. |
+| 11 | Verification gate: parse corrected SQL/snippets on **5.1.5+** and require `getFatalErrorCount()==0` (allow expected `JOIN_EXTENSION_REQUIRED` severe warnings only where applicable). | Applies to author-corrected `q*`/`s*` rows above; the eight Entry 30 date-part rows pass unchanged. | Use row IDs plus domain/entity/query or bundle names from pattern tables for sign-off tracking. |
 
 For full row-by-row detail (record ID, domain/entity/query or bundle, first error location, and first fatal message), use the index tables under **Pattern 1..7** later in this document.
 
@@ -623,7 +625,7 @@ complete. Validate the actual binding against the query interface.
 
 ## Verifying a fix
 
-Parse the corrected template with the `SQL` endpoint (or the snippet with its endpoint; IN_LIST values must be wrapped in parentheses) on `pss-parse-5.1.4-1` and confirm `getFatalErrorCount()` is 0. SEVERE_WARNINGs with code `JOIN_EXTENSION_REQUIRED` are expected for templates that rely on join extension snippets.
+Parse the corrected template with the `SQL` endpoint (or the snippet with its endpoint; IN_LIST values must be wrapped in parentheses) on `pss-parse-5.1.5-1` and confirm `getFatalErrorCount()` is 0. SEVERE_WARNINGs with code `JOIN_EXTENSION_REQUIRED` are expected for templates that rely on join extension snippets.
 
 ## Index of cases
 

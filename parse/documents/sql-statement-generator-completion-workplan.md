@@ -2,6 +2,6 @@
 
 **Retired:** 2026-09-28. **Do not edit.**
 
-**Replacement:** [sql-grammar-5.1.4-workplan.md](./sql-grammar-5.1.4-workplan.md) — **Entry 10** (milestone ✅; expansion open).
+**Replacement:** [sql-grammar-5.1.5-workplan.md](./sql-grammar-5.1.5-workplan.md) — **Entry 13** (formerly 5.1.4 Entry **10**; milestone ✅).
 
-Full phase 0–11 roadmap and grammar→emit appendix: `git log --follow -- parse/documents/sql-statement-generator-completion-workplan.md`
+Historical phases: `git log --follow -- parse/documents/sql-statement-generator-completion-workplan.md`

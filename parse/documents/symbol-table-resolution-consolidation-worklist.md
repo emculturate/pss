@@ -15,19 +15,21 @@ Use this document as the **historical handoff** for consolidating column resolut
 
 ## Open work outside this worklist
 
-**Single master plan (5.1.4 line):** [sql-grammar-5.1.4-workplan.md](sql-grammar-5.1.4-workplan.md)
+**5.1.4 delivery archive:** [sql-grammar-5.1.4-workplan.md](sql-grammar-5.1.4-workplan.md)
 
-| Former spin-off | Entry | Status |
-|-----------------|-------|--------|
-| ex–13.5 DDL structured options | **9** | Not started |
-| ex–13.6 SQL statement generator | **10** | Milestone ✅; expansion not started |
-| Helper dead-code hygiene | **12** | A–B ✅; C–D optional |
+**Single master plan (open parser work):** [sql-grammar-5.1.5-workplan.md](sql-grammar-5.1.5-workplan.md)
 
-Other open parser features (PIVOT, PARSE_URL, ARRAY, Jinja, Panto tests, datetime functions, …) are **Entries 1–8** in the same file. Retired standalone workplans are stub headers only.
+| Former spin-off | 5.1.5 Entry | Status |
+|-----------------|-------------|--------|
+| ex–13.5 DDL structured options | **12** | Not started |
+| ex–13.6 SQL statement generator | **13** | Milestone ✅; expansion not started |
+| Helper dead-code hygiene | — | **Complete** in 5.1.4 Entry **12** |
 
-**Optional / low priority (not tracked as open phases):**
+Other parser enhancements (datetime Postgres slice, PIVOT numeric selectors, Jinja, Panto tests, lineage, …) are enumerated in the 5.1.5 workplan. Retired standalone workplans are stub headers only.
 
-- **§17.7.7-deferred-large-sample-goldens** — `@Ignore` live-sample queries; refresh only if product wants locked goldens on those shapes.
+**Optional / low priority:**
+
+- **§17.7.7-deferred-large-sample-goldens** — **5.1.5 Entry 18** (`@Ignore` live-sample queries).
 - Recoverable parser **FULL_CONTEXT / AMBIGUITY** warnings with `SqlParserAccess` flags on — accepted as benign; **20.9** closed after `table_primary` hygiene (`7a1de9f`) and failed `select_item` experiment.
 
 ---

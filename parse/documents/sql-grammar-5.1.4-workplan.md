@@ -3,17 +3,12 @@
 **API / docs version target:** `5.1.4` (coordinate with parent `pss-parent` / `pss-parse` artifact when shipping)  
 **Branch context:** `Fall-2026-Extensions` (Spring-2026-Extensions closed with 5.1.4; open Spring items roll over here)  
 **Primary code:** `parse/src/main/antlr4/sql/SQLSelectParser.g4`, `SqlParseEventWalker.java`, `SqlParseSymbolTreeHelper.java`, `generators/SQLStatementGenerator.java`  
-**Status:** Active — open entries below  
+**Status:** **Archived (5.1.4 delivery)** — open work moved to [sql-grammar-5.1.5-workplan.md](./sql-grammar-5.1.5-workplan.md) (2026-12-11).
 **Audience:** PSS parser maintainers, Panto / Query Tool consumers
 
-**This file is the single planning source** for open parser/grammar/walker/generator/hygiene work on the 5.1.4 line. Older standalone workplans in `parse/documents/` are **retired** (stub headers only); detail for completed programs lives in git history or RMCP handoff docs where noted.
+**This file is the historical 5.1.4 delivery record.** Open parser/grammar/walker/generator work lives only in [sql-grammar-5.1.5-workplan.md](./sql-grammar-5.1.5-workplan.md). Older standalone workplans remain retired stubs.
 
-**Document ownership:** maintain release scope, decisions and current status
-here. The [coverage inventory](coverage/sql_walker_exit_method_gaps.md) owns
-current Entry 11 measurements and target rows. The
-[Slice D evidence record](slice-d-array-function-reconciliation.md) is frozen
-at its T023/T024 milestone; do not append later release-status updates there.
-Link to those records rather than copying their inventories or measurements.
+**Document ownership (archive):** frozen delivery evidence only. Open scope and status live in [sql-grammar-5.1.5-workplan.md](./sql-grammar-5.1.5-workplan.md). Linked records ([coverage inventory](coverage/sql_walker_exit_method_gaps.md), [Slice D evidence](slice-d-array-function-reconciliation.md)) remain frozen at their 5.1.4 milestones.
 
 **Grammar changelog reference:** [sql-grammar-extensions-since-2026-01-01.md](./sql-grammar-extensions-since-2026-01-01.md)  
 **Lexer golden policy:** `.cursor/rules/lexer-token-id-golden-policy.mdc`
@@ -22,76 +17,32 @@ Link to those records rather than copying their inventories or measurements.
 
 ## How to add an entry
 
-1. Add a row to the progress tracker.
-2. Add `## Entry N — …` with goals, phases, acceptance, out of scope, and links to **briefs** (keep long specs in sibling `*.md` files, not duplicate megabytes here).
-3. Retire any ad-hoc plan by replacing it with a stub pointing to the entry number.
+Do not add open work here. Use [sql-grammar-5.1.5-workplan.md](./sql-grammar-5.1.5-workplan.md).
 
 ---
 
 ## Progress tracker (open work)
 
-| Entry | Feature | Kind | Status |
-|-------|---------|------|--------|
-| **1** | Target-dialect date/time manipulation + Snowflake/Postgres dependency affinity | Enhancement | **In progress** — Slices A-D complete with explicit matrix traceability; Slice E deferred until after 5.1.4 release; Slice F complete except explicitly deferred generator work (Entry 10) |
-| **2** | Snowflake PIVOT quoted unaliased IN-list identifiers | Enhancement | **Complete** (closed 2026-11-17) — Stage A/B/C delivered and live-query fixture closeout re-scan verified |
-| **3** | Snowflake `PARSE_*` + `:` semi-structured field access | Enhancement | **Complete** (closed 2026-11-17) — Stage A/B/C/D delivered with cohort regression bundle green |
-| **4** | Snowflake `ARRAY` syntax and functions (5.1–5.12) | Enhancement | **Complete** (2026-11-19) — Slices A–F closed within the release scope below |
-| **5** | Simple Jinja / dbt substitutions (6.1–6.4) | Enhancement | **Not started** |
-| **6** | Deep Jinja / SCRIPT prefix *(optional)* (7.x) | Enhancement | **Not started** |
-| **7** | Panto variable types × parser endpoints — test backlog (8.1–8.2) | Test / docs | **Bounded 5.1.4 slice complete** (2026-12-08); broader matrix deferred |
-| **8** | Panto cardinality & grammar-safe dynamic AST expansion (9.x) | Enhancement (exploratory) | **Deferred beyond 5.1.4** |
-| **9** | DDL structured options (`IF NOT EXISTS`, `OR REPLACE`, …) | Enhancement | **Not started** |
-| **10** | SQL statement generator — post-milestone completion | Enhancement | **Not started** (milestone ✅) |
-| **11** | Walker `exit*` JaCoCo coverage — Tier 2 / 3 residuals | Test / hygiene | **Complete** (2026-11-19) — focused tests and source-backed residual dispositions; Tier 3 excluded |
-| **12** | Helper dead-code hygiene — Phases C–D | Hygiene | **Complete** (closed 2026-11-16) |
-| **13** | SELECT-list subquery alias scope (false `QUALIFIED_COLUMN_NOT_FOUND_IN_TABLE`) + operand `lookup` wrapper | Defect | **Complete** (2026-11-10) |
-| **14** | Join extension present → `QUALIFIED_COLUMN_NOT_FOUND_IN_TABLE` reported as severe warning + `JOIN_EXTENSION_REQUIRED` (whole-query) | Defect (release blocker) | **Complete** (2026-11-10) |
-| **15** | Scope-aware join extension deferral (per-scope diagnostic capture) | Enhancement | **Deferred beyond 5.1.4** (follows **14**) |
-| **16** | Set operation with a query variable member loses its output interface (false `QUALIFIED_COLUMN_NOT_FOUND_IN_QUERY_ALIAS`) | Defect (release blocker) | **Complete** (2026-11-11) |
-| **17** | `DATEADD` / `DATEDIFF` date parts resolved as columns | Defect | **Merged into Entry 1** (2026-11-11) |
-| **18** | Snowflake non-reserved words rejected (`position`, `input`, `path`, `truncate()`), array literals, and walker crash after syntax errors | Defect | **Closed** (2026-11-11) — ten bound-query regressions fixed; unused s82233 discrepancy obsolete and immaterial, accepted without remediation |
-| **19** | RMCP Phase 2 acceptance-test closure (`VALUES` joined UNION branch; ordered aggregates) | Test / verification | **Complete** (closed 2026-11-16) |
-| **20** | Qualified column substitutions on visible query aliases rejected as missing interface columns | Defect (5.0.0 parity blocker) | **Complete** (closed 2026-11-13) — targeted fix + warning policy + parity re-evaluation delivered; see Entry 20 section |
-| **21** | QUERY variables in FROM/JOIN: author guidance and tuple-versus-query distinction | Diagnostic enhancement | **Closed by owner decision** (2026-11-21) — no dedicated warning; Entry 22 covers contradictory reuse |
-| **22** | Conflicting types for repeated occurrences of one substitution name | Diagnostic / consistency enhancement | **Complete** (2026-11-21) — positioned per-occurrence warnings; first public-map type retained |
-| **23** | Opaque QUERY-variable row sources: assumed column binding and symbol-table representation | Resolution / metadata enhancement | **Complete** (2026-11-21) — synthetic scopes, presumed outputs, ambiguity preservation; default accuracy suite green |
-| **24** | Successive IN lists in SELECT CASE silently overwrite pending column/token collection | Defect | **Complete** (2026-11-21) — targeted fix, focused regressions, and default accuracy suite; bounded post-fix caller audit deferred |
-| **25** | Datetime story gaps: TRUNCATE alias, complete part coverage, function-specific subsets, and shared-alias affinity | Defect / story completion | **Complete** (2026-11-21) — focused datetime regressions and default accuracy suite |
-| **26** | Unicode string-literal preservation in MCP and bulk preprocessing | Defect | **Complete** (2026-11-21) — focused tests and default accuracy suite |
-| **27** | Cross-scope case fragmentation in the global table dictionary | Defect | **Complete** (2026-11-21) — case-insensitive merge with deduplicated tokens; accuracy suite including four refreshed live-sample goldens |
-| **28** | Ordered output-alias lineage depends on consumer name or temporal-looking alias | Defect | **Complete** (closed 2026-12-08) — source-order fix, focused regressions, and default accuracy gate green |
-| **29** | Parser-owned structured lineage and explanation | Enhancement / design | **Deferred beyond 5.1.4** (owner decision 2026-12-08) — including `_symbol_query_ref` precursor and full lineage report |
-| **30** | Double-quoted Snowflake datetime-part aliases (for example `DATEDIFF("dd", …)`) rejected | Defect | **Complete** (2026-12-08) — localized normalization, focused family controls, eight unchanged corpus rows, and default accuracy suite |
-| **31** | Adjudicate remaining “Investigate 514 Diffs Further” cases and record query-author remediations | Test / docs | **Complete** (2026-12-08) — ten fixtures replayed; no additional parser defect demonstrated |
+**None in this file.** See [sql-grammar-5.1.5-workplan.md](./sql-grammar-5.1.5-workplan.md).
 
-**5.0.0 → 5.1.4 parity gate update:** Entry **20** is closed (2026-11-13) and
-no longer blocks parity. Remaining parity/release checks continue to be the
-corpus, consumer, generator, and release verification gates documented in this
-workplan.
+### 5.1.4 delivery tracker (frozen 2026-12-08)
 
-### Spring / 5.1.3 closure and Fall remediation gate (2026-11-21)
+| Entry | Feature | 5.1.4 outcome |
+|-------|---------|---------------|
+| **1** | Datetime (Snowflake slices A–D,F non-generator) | **Delivered** — Slice **E**, corpus gate, generator → **5.1.5** Entries **1–2**, **13** |
+| **2**–**4**, **11**–**14**, **16**–**28**, **30**–**31** | Grammar, defects, hygiene | **Complete** per rows below in this archive |
+| **5**–**10**, **15**, **29** | Jinja, DDL, generator, lineage, join-extension | **Moved** → 5.1.5 Entries **8–16** |
+| **7** | Panto endpoint tests | **Bounded slice complete** — remainder → **5.1.5 Entry 10** |
+| **8** | Panto cardinality | **Moved** → **5.1.5 Entry 11** |
+| **24** | IN-list defect | **Fix complete** — caller audit → **5.1.5 Entry 15** |
 
-**5.1.3 line and branch:** `Spring-2026-Extensions` closed with the **5.1.4**
-parser ship. The former **5.1.3** RMCP timeout/degradation pack lives under
-[`5.1.4-panto-outstanding`](../docs/rmcp-handoff/5.1.4-panto-outstanding/)
-(renamed in-repo; filenames retain `513` where historical). §2.8 / §2.11 /
-Phase 2.9 are **closed** per
-[`remaining-work-sequence.md`](../docs/rmcp-handoff/5.1.4-panto-outstanding/remaining-work-sequence.md).
-There is **no unfinished 5.1.3 parser work** on `Fall-2026-Extensions`; open
-items are **5.1.4** entries in this workplan only. Downstream RMCP
-`traceLineage514` gaps (delegating to 5.1.3 explain code) are **Entry 29**
-consumer work, not open parser 5.1.3 debt.
+**5.0.0 → 5.1.4 parity gate:** Entry **20** closed (2026-11-13). Remaining corpus, consumer, generator, and release verification gates → **[5.1.5 Entry 1](./sql-grammar-5.1.5-workplan.md#entry-1--514-release-verification-and-corpus-gates)**.
 
-**Entries 21–27 — default accuracy suite:** `mvn -pl parse test` (no
-`release-tests` / `diagnostic-tests`) passed **5,488** run, **0** failures,
-**62** skipped (~2 min, 2026-11-21). Four
-`SqlEventWalkerLiveSampleQueriesTests` table-dictionary goldens were refreshed
-for Entry **27** merge/dedup semantics. This closes source + accuracy-suite
-acceptance for the Fall **514 defect remediation** batch (Entries **22–27**;
-Entry **21** closed by owner decision). **Local release JAR / agent-kit rebuild**,
-optional `-Prelease-tests`, frozen-corpus compare, and RMCP integration remain
-under [wrap-up sequence](#wrap-up-sequence--local-candidate-first-archiva-publication-on-hold)
-below.
+### Spring / 5.1.3 closure and Fall remediation gate (historical — 2026-11-21)
+
+**5.1.3 line and branch:** `Spring-2026-Extensions` closed with the **5.1.4** parser ship. RMCP timeout/degradation pack: [`5.1.4-panto-outstanding`](../docs/rmcp-handoff/5.1.4-panto-outstanding/) — **closed** per [`remaining-work-sequence.md`](../docs/rmcp-handoff/5.1.4-panto-outstanding/remaining-work-sequence.md).
+
+**Entries 21–27 — default accuracy suite (historical):** `mvn -pl parse test` passed **5,488** run, **0** failures, **62** skipped (2026-11-21). Four `SqlEventWalkerLiveSampleQueriesTests` table-dictionary goldens were refreshed for Entry **27**. Open release wrap-up → **5.1.5 Entry 1**.
 
 ### 5.1.4 release completion checklist (scoped subset)
 
@@ -205,150 +156,9 @@ caller-audit expansion may enter this final branch scope without a new owner
 decision. Entries 30, 31, bounded Entry 7, and Entry 28 are complete; no parser
 implementation remains before final 5.1.4 closeout and packaging.
 
-### Wrap-up sequence — local candidate first; Archiva publication on hold
+### Wrap-up sequence — MOVED
 
-**Owner direction (2026-11-19):** generate the parser and companion
-documentation JARs locally for manual integration and testing in the RMCP
-extension project. **Do not publish to Archiva until the owner explicitly
-authorizes that separate step.** A successful local build or RMCP test result
-does not itself authorize publication.
-
-Do not begin a new final candidate build until the branch-scope sequence above
-is complete and its default accuracy gate is green. Earlier candidate records
-below remain historical evidence only and are superseded by the eventual final
-Fall closeout candidate.
-
-1. [ ] **Prepare and verify the local candidate.** Finish consumer/release
-   documentation and the remaining frozen-corpus comparison using the existing
-   accepted dispositions. Build the parser and docs together from the repository
-   root with `mvn -Prelease-tests clean verify`; inspect the
-   packaged artifacts and documentation manifest. This is local packaging and
-   verification, not publication. Pause `java.autobuild.enabled` before the
-   build and restore its prior value afterward, even on failure or cancellation;
-   see [local release instructions](../../README.md#local-release-jars).
-   Standard `target/` directories are authoritative for release JARs;
-   `target-maven/` remains for isolated testing. Principal handoff artifacts:
-   - `parse/target/pss-parse-5.1.4-1-fat.jar`
-   - `pss-parse-docs/target/pss-parse-docs-5.1.4-1.jar`
-   - `pss-parse-docs/target/pss-parse-docs-5.1.4-1-agent-kit.zip`
-     (optional workspace-installable consumer documentation; generated by the
-     docs module's `package` phase alongside the documentation JAR)
-   Record the source revision and artifact SHA-256 checksums for the candidate.
-
-   **Local build complete — 2026-11-19 10:42:30 -05:00:** the initial reactor
-   build used `mvn -Pisolated-build,release-tests clean verify` and succeeded
-   with **4,311 reported, 4,271 passed, 40 skipped, zero
-   failures/errors**; the release profile enabled the slow regressions.
-   Both artifact versions are `5.1.4-1`; the docs API version is `5.1.4`.
-   All eight bundled guides match their canonical sources, and the parser
-   includes its runtime dependencies and Java 17-compatible walker bytecode.
-   Candidate source matches `cfcb948` (the only commit during the build
-   changed this rollout plan, not parser or bundled-doc sources).
-   The verified JARs were subsequently relocated byte-for-byte to the standard
-   `target/` handoff paths above, removing their isolated-output copies without
-   another build or any checksum change.
-
-   **Documentation-only refresh — 2026-11-19 11:01:48 -05:00:**
-   `mvn -pl pss-parse-docs package` regenerated the documentation JAR and
-   added the optional agent-kit ZIP. All eight ZIP guides were verified
-   byte-for-byte against both canonical sources and the documentation JAR;
-   manifest identity, filtered bootstrap links, and ZIP integrity passed.
-   The parser JAR and its release-test evidence above are unchanged.
-   The table below records the current handoff checksums, including the
-   refreshed documentation JAR. A subsequent docs-only rebuild at
-   **11:58:54 -05:00** renamed the kit bootstrap to
-   `PSS-PARSER-AGENT-KIT.md` to avoid collisions with other libraries' kits;
-   the updated instruction pointer, all eight guides, and ZIP integrity
-   were verified again without changing the parser candidate.
-
-   | Handoff artifact | SHA-256 (superseded by 2026-11-21 row when integrating) |
-   |------------------|---------|
-   | `pss-parse-5.1.4-1-fat.jar` | `4b7cde697d03cc5fc80189ab3797ff87ff13a46cd91e3890a09b0da0fa6ce3cf` |
-   | `pss-parse-docs-5.1.4-1.jar` | `0bce15cc616f71d2bc469a420effbf071af5867921c693cd43e3a5ef990197d1` |
-   | `pss-parse-docs-5.1.4-1-agent-kit.zip` | `5012eadf8bc8290d916312efacd9fe817cd6638049527df6f91e7836680b48f0` |
-
-   **Local release candidate — 2026-11-21 11:19:48 -05:00 (Entries 21–27):**
-   after the Fall remediation accuracy gate, `mvn -Pisolated-build,release-tests
-   clean verify` succeeded with **5,488 reported, 0 failures, 0 errors, 40
-   skipped** (release profile). Candidate source **`167b22a`**. Fat JAR and
-   docs/agent-kit were relocated from `target-maven/` to the standard `target/`
-   handoff paths (byte-for-byte). The first same-day attempt at
-   `mvn -Prelease-tests clean verify` without isolation failed when the IDE
-   Java language server wrote Eclipse stub classes into `parse/target/` during
-   the long test phase; keep `java.autobuild.enabled` false or use
-   `-Pisolated-build` for release verification when the IDE is open.
-
-   | Handoff artifact | SHA-256 |
-   |------------------|---------|
-   | `pss-parse-5.1.4-1-fat.jar` | `549b34860846d733e2200f26b330ac9d146876729a3278b7b7d945cf2520f706` |
-   | `pss-parse-docs-5.1.4-1.jar` | `ddce8e37172f8527cbbd5c6613e084a6cd931da34e87046e5e56e0d7d39be086` |
-   | `pss-parse-docs-5.1.4-1-agent-kit.zip` | `552cb002ada23ae0abc61cc7d473d4406c040bd881f58d4d9b0ec55549d44a5c` |
-
-   Log: `.tmp/release-candidate-isolated-2026-11-21.log`. No Maven install,
-   deploy, or Archiva upload.
-
-   The standard parser and test JARs were also generated locally. No Maven
-   install, deploy or repository upload was performed. This completes the
-   local packaging/test portion only; the separate frozen-corpus comparison
-   and final release sign-off remain open.
-
-2. [ ] **Owner-managed RMCP integration and acceptance.** The owner manually
-   integrates the local JARs into the RMCP extension project, runs additional
-   tests and reports the results. Await that feedback before final sign-off.
-3. [ ] **Resolve any RMCP findings locally.** If changes are needed, fix and
-   validate them, regenerate the local parser/docs candidate and repeat RMCP
-   acceptance. Keep the existing unpublished `5.1.4-1` Maven coordinates
-   (API/docs version `5.1.4`) during these iterations; do not increment the
-   artifact version merely because another local candidate was built.
-   Record new checksums after every rebuild.
-
-   **RMCP datetime findings (2026-11-19):** DATE_PART comma and EXTRACT
-   comma now use dedicated metadata rules, preventing bare date parts from
-   becoming source columns. TIME_SLICE also accepts the existing END token
-   as a bare boundary, consistent with START and quoted boundaries.
-   [SqlEventWalkerDatetimeMetadataTests](../src/test/java/sql/walker/SqlEventWalkerDatetimeMetadataTests.java)
-   adds 578 independent six-golden cases, exact diagnostics, and direct-walker/
-   production-access parity across 14 function names. The seven-suite datetime
-   selection passed **1,090 tests, zero failures/errors/skips**. Running the new
-   suite against the unchanged local release JAR produced **141 failures out
-   of 578**, confined to the extraction-comma cases and bare END. All **479**
-   official lexer constant declarations match that JAR. The release JARs above
-   have **not** been rebuilt with these fixes. Contextual-keyword findings
-   are covered by the follow-up below. The owner confirmed that the
-   malformed-SQL findings require RMCP expectation changes, not parser
-   changes; the earlier recovery edits and corresponding test edits were
-   reverted, preserving existing 5.1.4 recovery behavior.
-
-   **RMCP contextual-name follow-up (2026-11-19):** Audited all **128** late
-   word keywords. Added the **31** previously omitted words to the shared
-   name allowlist, including MODE/TRUNCATE, string-function names, table-
-   function argument names, extraction fields, QUALIFY/LATERAL, SETS/WITHIN,
-   and the legacy QUERY_HSTORY spelling. Qualified wildcards now use the same
-   identifier rule, with no change to their AST shape. Fixed internal query-
-   scope prefix collisions exposed by physical/alias names such as
-   `query_hstory` and `delete`.
-   [SqlEventWalkerContextualKeywordTests](../src/test/java/sql/walker/SqlEventWalkerContextualKeywordTests.java)
-   adds **517** independent six-golden cases, exact diagnostics, production-
-   access parity, and the four original MODE/TRUNCATE RMCP queries. The
-   ten-suite focused selection passed **1,845 tests, zero failures/errors/
-   skips**. The first full run caught an implicit-alias ambiguity in the
-   existing `QUALIFY <condition>` template form. Corrected clause precedence
-   and added guards for all three variable-token forms; the subsequent
-   keyword/predicate/QUALIFY selection passed **642 tests, zero failures/
-   errors/skips**. All **479** lexer constant declarations remain unchanged.
-   After reverting those recovery changes, the full parser release selection
-   (`mvn -f parse/pom.xml -Pisolated-build,release-tests test`) passed:
-   **5,406 reported; 5,366 passed, 40 skipped, zero failures/errors**
-   (exit 0). This includes both new regression suites.
-   No release JAR rebuild or publication was performed.
-
-4. [ ] **Separate publication gate — BLOCKED pending explicit authorization.**
-   After RMCP acceptance, obtain the owner's explicit instruction to publish
-   to Archiva. Until then, do not run Maven `deploy`, direct repository uploads
-   or any publishing automation. Publish the exact approved candidate; if
-   publication requires a rebuild, revalidate that candidate before upload.
-
----
+Release verification, corpus comparison, RMCP acceptance, and publication gates → **[sql-grammar-5.1.5-workplan.md](./sql-grammar-5.1.5-workplan.md) Entry 1**.
 
 ## Completed baselines (no open entry — do not reopen)
 
@@ -633,211 +443,9 @@ the required full-corpus re-test.
 
 The fix is not merely to suppress q5866's diagnostic. Every recognized date/time part and documented abbreviation must be parsed as a part constant, excluded from table/query dictionaries and unresolved-column handling, and classified for dialect affinity using the matrices above.
 
-### Extract/corpus re-test required before Entry 1 closes
+### Extract/corpus re-test — MOVED
 
-Use a rebuilt 5.1.4 fat jar and re-run both 11-10-2026 extracts through their correct endpoints:
-
-**Additional RMCP evidence (2026-11-19):** use the strict
-[query assessment](<./514 defect and enhancement requirements/queries/rmcp-strict-queries-latest.md>)
-and [snippet assessment](<./514 defect and enhancement requirements/snippets/rmcp-strict-snippets-latest.md>).
-The detailed dated query and snippet comparisons in that directory's
-`queries/` and `snippets/` subdirectories are local-only corpus artifacts and
-are not included in the repository checkpoint; their corresponding
-`*-latest.md` copies were byte-identical when reviewed. These are historical inventories, not a
-current-candidate validation or proof that every tagged difference is a defect.
-Adjudicate findings against the current contract and existing dispositions;
-the [interface-loss audit](<./514 defect and enhancement requirements/interface-loss-audit.md>)
-classifies snippet 35573 and bound rows 1535/1539 as false positives or
-improvements, not parser defects. Track any remaining unadjudicated material
-findings rather than accepting or rejecting all differences by tag.
-
-1. Parse every record in `bound_queries_11-10-2026.csv` through `SQL`.
-2. Parse every record in `snippets-11-10-2026.csv` through the endpoint implied by its type (`COLUMN`, `PREDICAND`, `CONDITION`, `TUPLE`, `QUERY`, `JOIN_EXTENSION`, `IN_LIST`, etc.), using the same endpoint-input normalization as the prior 5.0.0-3 vs 5.1.4-1 comparison.
-3. Re-test every bound-query or snippet record that previously failed on 5.1.4 but succeeded on 5.0.0-3; identify date/time cases separately from unrelated author errors and Entries 16/18.
-4. q5866 must lose its FATAL, and `year` must be absent from its table dictionary, query dictionary, unresolved-reference diagnostics, and lineage.
-5. Search both extracts for every function and part/alias listed in the Entry 1 matrices. For each match, verify that the part is not collected as a column and that target-only constructs produce the expected Snowflake/Postgres statement flag.
-6. Compare the new run with the saved 5.0.0-3 and pre-fix 5.1.4 results. Investigate every new FATAL and every changed AST/interface outside the intended date/time nodes; do not refresh unrelated goldens or accept corpus drift wholesale.
-7. Record the affected case IDs, template/bundle names, before/after FATAL counts, dialect diagnostics, and any remaining failures in this entry. When extracts with stable Panto IDs become available, add those IDs rather than relying only on `qN` / `sN` record numbers.
-
-There was no known snippet-specific date-part regression in the original 15 parser-defect cases, but the snippet extract must still be re-run: generic function parsing can hide phantom part columns without producing a FATAL.
-
-**Interim snippet replay (2026-11-13):** Replayed all 87,897 recognized
-snippet records from `corpus-final.jsonl` with the current isolated-build
-5.1.4-1 fat JAR and their frozen endpoint normalization. Eight source records
-have unrecognized extract types and were excluded as in the original comparison.
-Against the saved `final514` run, all cases have the same clean/FATAL status:
-87,378 clean, 519 with FATALs, no batch crashes or timeouts; no cases newly
-passed or failed. Against `base5003` with the `inlist5003` overlay, 26 cases
-are FATAL only on current 5.1.4, nine are FATAL only on 5.0.0-3, and 493
-are FATAL on both. The 26 are the same historical cases: 25 previously
-classified for author remediation and the owner-waived unused s82233.
-The two parsers' totals are 87,378 vs 87,395 clean respectively.
-
-The current replay changed canonical AST hashes for 121 cases clean in both
-5.1.4 runs; all 121 contain textual add-family function matches. Two already
-failing cases have changed walker-exception messages but unchanged FATAL
-counts. Results and case IDs are in the local-only archive under
-`comparison/runs/snippet514-20261113-0909/`.
-
-**Fresh bound-query replay (2026-11-13):** Replayed all 6,551 original
-bound-query SQL inputs on the current isolated-build 5.1.4-1 fat JAR; each
-input was verified against the frozen historical corpus. There were no batch
-crashes or timeouts. Against the saved 5.0.0-3 results:
-
-| 5.0.0-3 | Current 5.1.4 | Records |
-|---|---|---:|
-| Zero FATALs | Zero FATALs | 6,304 |
-| Zero FATALs | FATAL | 147 |
-| FATAL | FATAL | 73 |
-| FATAL | Zero FATALs | 27 |
-
-The 147 5.1.4-only FATALs are all in the historical classification:
-110 duplicate outputs in a set-operation branch with a width diagnostic;
-five duplicate outputs in one SELECT; one set-operation width mismatch;
-16 missing or out-of-scope aliases; five concrete columns absent from a
-derived interface; one syntax case (q5128); seven variable-outside cases
-covered by Entry 20; and two mirror-image variable-inside cases (q5314 and
-q5335) approved by the owner for release with author guidance to add fixed
-output aliases or use concrete columns. The original two queries remain
-FATAL until revised; no parser change is implied. The owner also accepts the
-other 138 author-classified bound-query differences for release, with
-corrective guidance in
-[Panto template and snippet remediation](./panto-template-remediation-5.1.4.md).
-The same acceptance applies to the remaining author-classified snippet issues
-in Patterns 1–5 and 7. The owner also accepts mirror-image snippets s8491 and
-s8492 for release with fixed-alias or concrete-column guidance. These
-dispositions do not mean the SQL has already been corrected or that unchanged
-records will pass. Entry 20 is now closed (2026-11-13) with the
-qualified-column-variable FATAL replaced by the approved warning behavior.
-
-Compared with the prior 5.1.4 run, 14 previously failing bound queries now
-have zero FATALs, including q5866; no clean query became FATAL. One query
-that still fails, q3718, retains its syntax FATAL while its walker-exception
-message changes. Canonical AST hashes changed for 36 queries with zero FATALs
-in both 5.1.4 runs; their separate audit is recorded below. The 73 failures
-shared with 5.0.0 and the 27
-5.0.0-only failures are status comparisons, not individual semantic
-approvals. Local-only results and per-case IDs are under
-`comparison/runs/bound514-20261113-fresh/`.
-
-**Bound-query DATEADD AST audit (2026-11-13):** All 36 changed ASTs were
-captured from the historical and current 5.1.4 JARs, with hashes matching the
-saved corpus results. All 100 DATEADD calls migrate from generic `function`
-nodes to the expected `datetime_function` representation. Applying only that
-transformation to each historical AST reproduces the entire current AST.
-Function names and authored part text match the SQL, and all 200 increment
-and value expressions match independent parenthesized PREDICAND parses.
-All 36 original queries and all 200 probes have zero syntax errors, reach EOF,
-and report zero FATALs on the current JAR.
-
-Zero FATALs does not mean zero diagnostics: 12 queries still emit 18
-`AMBIGUOUS_COLUMN_REFERENCE` SEVERE_WARNINGs and 15
-`UNRESOLVED_UNQUALIFIED_COLUMNS` ERROR diagnostics. These concern
-`acs_contact_id`, `ST_DT_APP_STU_GEN_ACSL`, and `ST_DT_APP_PAR_GEN_ACSL`,
-not DATEADD part keywords; the same unresolved references existed on the
-historical 5.1.4 JAR. Three queries lose historical phantom DATEADD-part
-diagnostics (`year` in q3673, `day` in q4155 and q5499). The audit validates
-the AST migration, not the unresolved references, dictionaries, lineage,
-generation, or release approval. Local-only per-case evidence and captured
-diagnostics are under `comparison/runs/datetime-bound-ast-audit-20261113/`.
-
-**5.0.0 diagnostic comparison:** All 12 of these queries also have zero
-FATALs and zero syntax errors on 5.0.0-3. Its exposed parser message lists
-are empty for each; unlike 5.1.4, that version does not expose the same
-structured diagnostic API. Thus FATAL status matches, but the available
-outputs do not establish matching diagnostic behavior. The owner approves
-all 12 queries (q4139–q4143, q4149–q4151, q4155, q4157, q4159, and q4160)
-for the 5.0.0-to-5.1.4 switch as-is. Their recorded direct-API diagnostics include both
-`AMBIGUOUS_COLUMN_REFERENCE` SEVERE_WARNING and
-`UNRESOLVED_UNQUALIFIED_COLUMNS` ERROR for `acs_contact_id`; q4157, q4159,
-and q4160 also
-report these diagnostics for `ST_DT_APP_STU_GEN_ACSL` and
-`ST_DT_APP_PAR_GEN_ACSL`. Approval does not change their direct-API severities.
-All 12 have now received the owner's release disposition.
-
-**RMCP presentation check (q4151):** Direct `SqlParserAccess` reports the
-unresolved-column diagnostic as ERROR on both the RMCP-bundled 5.1.4 JAR and
-the current 5.1.4 JAR. Through RMCP's MCP service, both JARs instead return
-that diagnostic as WARNING along with the ambiguity SEVERE_WARNING; both
-report zero FATALs. The MCP adapter normalizes AST-walker ERRORs to WARNING,
-so the user's warning-only RMCP result and the direct-parser audit are
-consistent with their different delivery paths. This check is for q4151;
-do not infer that every diagnostic from every query has been compared through
-both paths.
-
-**Bare TUPLE review (2026-11-13):** The owner accepts the 484 cases that
-FATAL on both parsers as bare SELECT inputs and accepts the 471 that were
-FATAL-free on both historical parsers when wrapped. This is acceptance of those
-comparison outcomes, not a claim that the 471 were freshly re-run or checked
-for every warning, AST, or consumer behavior.
-
-Of the other 13, the current JAR reproduced the historical 5.1.4 FATAL counts:
-
-- Eleven (s37279, s87311, s87868–s87875, s87905) include a trailing semicolon.
-  The historical wrapper placed it inside the closing parenthesis. The legacy
-  parser reports two FATALs; current 5.1.4 reports no FATALs but emits two
-  `RECOVER_INLINE` warnings and leaves the semicolon as its current token.
-  **This is a comparison-input artifact, not an established difference for the
-  original snippets.** The owner reports successful unwrapped parses in RMCP
-  with 5.1.4 while selecting the TUPLE endpoint, and confirms that applications
-  will not wrap these statements without removing the semicolon. **Owner
-  disposition: all eleven are accepted as successfully matched for the snippet
-  comparison**; the artificial wrapper differences require no remediation.
-  Replaying all eleven original inputs at the SQL endpoint produced zero
-  FATALs on each of 5.0.0-3, RMCP's bundled 5.1.4, and current 5.1.4.
-  At the TUPLE endpoint, the same unwrapped inputs produced FATALs on all
-  three versions in the standalone replay. This differs from the owner's RMCP
-  observation and is retained as a test-path distinction, not a rejected
-  snippet-comparison case. In the inspected RMCP extension, highlighted-editor
-  validation defaults to SQL even if a different endpoint is selected; the
-  owner's exact validation path has not been independently established.
-  Removing that terminal semicolon *for a separate comparison input* before
-  wrapping produced zero FATALs and matching AST hashes on both parsers in all
-  eleven cases; current 5.1.4 reached EOF with no diagnostics.
-- s84947 projects `extended_prop_min_value` twice: current 5.1.4 emits a
-  duplicate-interface FATAL, whereas 5.0.0-3 did not. **Accepted by the
-  owner:** the 5.1.4 FATAL prevents a duplicate-column runtime failure.
-- s85047 references `sub.<Source Contact ID>` in a join while `sub` projects
-  `sourcecontact_id AS source_contact_id`: current 5.1.4 emits a
-  qualified-column-not-found FATAL and a separate ambiguous-column
-  SEVERE_WARNING; 5.0.0-3 reported no FATAL. The owner confirmed the qualified
-  column-variable FATAL as a parser defect; fix and parity gate: **Entry 20**.
-
-**Snippet-comparison disposition:** The owner considers the reviewed snippet
-comparison satisfied; the qualified column-variable defect tracked in
-**Entry 20** is now resolved and no longer blocks parity. This disposition
-includes the eight records with unrecognized types (s37280–s37286 and s77528):
-the owner considers them invalid extract records and excludes them as parity
-blockers for either version. Neither parser was tested on these records, so
-this is an accepted data disposition, not a measured parser outcome. The
-disposition does not claim that the broader Entry 1 corpus, dialect, lineage,
-and consumer checks are complete.
-The original inputs remain unchanged; local-only replay evidence is under
-`comparison/runs/tuplewrap-differences-20261113/`,
-`comparison/runs/tuple-semicolon-514-20261113/`, and
-`comparison/runs/tuple-semicolon-5003-20261113/`.
-
-**DATEADD AST audit (2026-11-13):** All 121 changed snippets are individually
-approved as DATEADD AST migration fixtures for dependent-application testing
-(117 PREDICAND, three CONDITION, one TUPLE; 128 DATEADD calls). Captured AST
-hashes matched both saved runs; each whole-tree difference matched the expected
-generic-function-to-`datetime_function` transformation. Authored function
-names and levels matched their AST metadata; 256 independently parsed,
-parenthesized increment/value operands matched the embedded ASTs. All 121
-original snippets had zero syntax errors and FATALs. The per-case disposition,
-original endpoint inputs, and historical/current AST fixtures are in the
-local-only archive under `comparison/runs/datetime-ast-audit-20261113/`.
-Approval is limited to this AST migration; it does not certify dictionary,
-lineage, dialect, generator behavior, other pre-existing AST semantics, or the
-full corpus gate above.
-
-**Separate pre-existing PREDICAND finding:** Standalone `-1 * 30` silently
-produces the AST for `-1` with zero syntax errors and FATALs on both the
-historical postfix and current JAR; `(-1 * 30)` preserves the multiplication.
-The audited embedded DATEADD expressions retain their full operands, and no
-extract PREDICAND is exactly the standalone example. The owner does not regard
-this synthetic example as a blocker for certifying the snippet extract. The
-general standalone endpoint behavior remains outside the AST audit.
+Full extract replay requirements → **[sql-grammar-5.1.5-workplan.md](./sql-grammar-5.1.5-workplan.md) Entry 1** (corpus gate) and **Entry 2** (datetime Slice E closeout).
 
 ### Local corpus evidence and replay tools (archived 2026-11-11)
 
@@ -1937,234 +1545,21 @@ and implemented**.
 The grammar, walker, registries, core placements, malformed diagnostics, DML,
 UDF controls, statement reset, and mixed-affinity minimum parity are delivered.
 
-### Postgres difference/bin/age family plan (DATE_BIN, AGE)
-- **Core functionality scenarios (PG-C01..PG-C18)**
-  - DATE_BIN stride/source/origin slot ordering and lineage
-  - AGE one-arg and two-arg forms with preserved arity semantics
-  - Qualified/unqualified/formula inputs across all slots
-  - Core placement and producer-consumer propagation
-- **Malformed/failure scenarios (PG-M01..PG-M14)**
-  - Ambiguous source/origin for DATE_BIN
-  - AGE left/right ambiguity and hidden-export failures
-  - Invalid-shape controls (arity/signature mismatch paths)
-- **Section D — mandatory snippet substitution coverage (fold into PG-M/PG-R execution)**
-  - Add snippet-endpoint tests for DATE_BIN and AGE with substitutions in each expression slot (`stride/source/origin` and AGE one/two-argument forms as applicable).
-  - Verify substitution typing and normal column resolution/collection through snippet parsing with strict golden outputs.
-  - Add snippet negative controls for signature misuse and ambiguity/visibility failures.
-- **Complete regression scenarios (PG-R01..PG-R24)**
-  - Substitution typing per slot, nested/sibling isolation
-  - DML/set-op placement and mixed-source visibility proofs
-  - UDF controls + statement reset
-  - **Total planned: 56 (PG-01..PG-56)**
-- **Build/test plan note:** implement in `SqlEventWalkerDatetimePostgresDiffBinAgeTests`; run targeted selectors for AGE vs DATE_BIN sub-batches.
-- **Default dialect hook note:** register each Postgres-only grammar path in `SqlGrammarDialectRuleRegistry`, assert the Postgres warning at its source position in every diagnostic test, and include mixed-dialect fatal checks in regression coverage.
+### Postgres difference/bin/age family plan — MOVED
 
-### MAKE constructor family plan (MAKE_DATE, MAKE_TIME, MAKE_TIMESTAMP, MAKE_TIMESTAMPTZ, MAKE_INTERVAL)
-- **Core functionality scenarios (MK-C01..MK-C30)**
-  - Ordered-field AST/lineage for 3-field, 6-field, 6+timezone variants
-  - MAKE_INTERVAL positional and named forms with source-form retention
-  - Field-by-field column/formula/substitution collection
-  - Core placement, derived/CTE propagation, and basic DML wrappers
-- **Malformed/failure scenarios (MK-M01..MK-M24)**
-  - Field-local ambiguity/unqualified failures for each constructor shape
-  - MAKE_INTERVAL component misuse/missing-field shape controls
-  - Hidden-export visibility failures through derived/CTE chains
-- **Section D — mandatory snippet substitution coverage (fold into MK-M/MK-R execution)**
-  - Add snippet-endpoint tests for all MAKE* constructors, including named/positional MAKE_INTERVAL forms.
-  - Require substitution-variable coverage for every field position that accepts predicand expressions; assert per-field typing and dictionary/symbol-table placement with exact goldens.
-  - Include malformed snippet controls for component misuse and missing/invalid field shapes.
-- **Complete regression scenarios (MK-R01..MK-R42)**
-  - Full field matrix permutations, nested wrappers, set-op isolation
-  - Multi-layer rename chains and substitution typing in each field family
-  - UDF controls + statement reset
-  - **Total planned: 96 (MK-01..MK-96)**
-- **Build/test plan note:** implement in `SqlEventWalkerDatetimeMakeConstructorTests`; keep helper builders for repetitive field-matrix assertions local to this class.
-- **Default dialect hook note:** wire constructor-specific dialect affinity through the default statement-dialect collector (rule/semantic registry as applicable), assert by-position warnings where emitted, and cover mixed-dialect fatal behavior.
+→ **5.1.5 Entry 2**.
 
-### JUSTIFY family plan (JUSTIFY_INTERVAL, JUSTIFY_DAYS, JUSTIFY_HOURS)
-- **Core functionality scenarios (JY-C01..JY-C14)**
-  - One-argument interval-expression AST/lineage across all three invocations
-  - Qualified/unqualified/formula/substitution value coverage
-  - Core placement and producer-consumer propagation
-- **Malformed/failure scenarios (JY-M01..JY-M10)**
-  - Ambiguous/unqualified value failures
-  - Hidden-export and missing-output visibility failures
-  - Invocation routing controls (no part-diagnostic mislabeling)
-- **Section D — mandatory snippet substitution coverage (fold into JY-M/JY-R execution)**
-  - Add snippet-endpoint tests for JUSTIFY* invocations with substitutions in the interval-expression input.
-  - Verify substitution typing and ordinary column resolution/collection behaviors in snippet contexts with strict goldens.
-  - Include snippet negatives for ambiguity/visibility and routing-control diagnostics.
-- **Complete regression scenarios (JY-R01..JY-R20)**
-  - Nested/sibling isolation, DML/set-op placement, statement reset
-  - UDF same-name controls and dialect-affinity checks
-  - **Total planned: 44 (JY-01..JY-44)**
-- **Build/test plan note:** implement in `SqlEventWalkerDatetimeJustifyTests`; use compact sibling coverage for JUSTIFY_DAYS/HOURS after full JUSTIFY_INTERVAL primaries.
-- **Default dialect hook note:** treat JUSTIFY* as Postgres-only for default affinity registration, assert by-position Postgres warnings in parser-access tests, and include mixed-dialect fatal regression scenarios.
+### MAKE constructor family plan — MOVED
 
-### Clock timestamp family plan (CLOCK_TIMESTAMP, STATEMENT_TIMESTAMP, TRANSACTION_TIMESTAMP, TIMEOFDAY)
-- **Core functionality scenarios (CK-C01..CK-C14)**
-  - Zero-argument AST construction and invocation identity per function
-  - Independent alias outputs and no-input lineage invariants
-  - Core placement in SELECT/ORDER/GROUP-compatible wrappers
-- **Malformed/failure scenarios (CK-M01..CK-M10)**
-  - Signature misuse / argument-introduction rejection paths
-  - UDF same-name controls and function-routing protections
-  - Mixed-affinity fatal checks where statement rules require
-- **Section D — mandatory snippet substitution coverage (fold into CK-M/CK-R execution)**
-  - Add snippet-endpoint tests proving zero-argument family behavior across snippet endpoints where invocation is legal, including SCRIPT reset behavior.
-  - Assert that no argument-level substitution/column collection is introduced for these zero-arg functions, while surrounding query substitutions still type and resolve normally.
-  - Include snippet negatives for illegal argument introduction and same-name UDF routing controls.
-- **Complete regression scenarios (CK-R01..CK-R20)**
-  - Derived/CTE propagation, DML/set-op placement where valid
-  - Multi-statement reset and sibling isolation
-  - CURRENT_TIMESTAMP neutral controls to prevent false family extension
-  - **Total planned: 44 (CK-01..CK-44)**
-- **Build/test plan note:** implement in `SqlEventWalkerDatetimeClockTimestampTests`; enforce explicit “no argument columns/substitutions” assertions in every core case.
-- **Default dialect hook note:** keep zero-arg timestamp family on the standard statement-dialect hooks (Postgres warning by position for these forms; neutral controls for shared `CURRENT_TIMESTAMP`), plus mixed-dialect fatal checks in script/statement reset coverage.
+→ **5.1.5 Entry 2**.
 
-**Per-scenario assertion contract**
-- Use exactly one SQL/query string per JUnit test method. Do not bundle multiple
-  independent queries in one test method; split them so each failure maps to a
-  single query and a single golden set.
-- Full literal `assertEquals` goldens for AST/interface/substitutions/table
-  dictionary/query dictionary/symbol table.
-- Exact diagnostic assertions (code, severity, message, token text, line/char,
-  diagnostic count) for all negative/edge cases.
-- Do not use permissive assertions (`assertTrue`/`assertFalse` with `contains`,
-  partial substring checks) as a substitute for full-object goldens or exact
-  diagnostic assertions.
-- For every query that intentionally exercises Snowflake-only or PostgreSQL-only
-  grammar, assert the dialect warning by source position (code/severity/message
-  fragment/token/line/char) with the standard diagnostic helpers.
-- Symbol-path checks for key left/right scope buckets and set-op interfaces.
-74. **Build/test DATE_TRUNC (primary, D).** Primary for leading part metadata
-    plus one expression: `level/value`. Use valid parts and date-valued formula
-    anchors; include invalid part, unqualified VALUE, and ambiguous VALUE.
-    Deep grouping/order/window cases must assert the corresponding buckets.
-75. **Build/test DATE_PART (syntax-variant sibling, S).** Share leading-part/
-    expression collection coverage with DATE_TRUNC, but implement extraction
-    semantics and both comma/FROM forms under the approved new datetime AST.
-    Run S for both syntactic alternatives, including invalid bare/quoted parts,
-    unqualified/ambiguous VALUE, and syntax-discriminator goldens. Update all
-    affected August tests; do not repeat DATE_TRUNC's placement matrix.
-76. **Build/test EXTRACT (syntax-variant sibling, S).** Fold into the datetime
-    AST with its own invocation and extraction registry. Apply S to FROM and
-    the parser's accepted comma form, including invalid parts and unqualified/
-    ambiguous source expressions. Preserve interval/typed literal source
-    semantics, extended/timezone part handling, and endpoint coverage. Update
-    affected old tests and consumer instructions; do not repeat deep wrappers.
-77. **Build/test LAST_DAY (primary, D).** Primary for expression followed by
-    optional part: `value/[level]`. Cover omitted/explicit level and its own
-    smaller allowed-part set, invalid part, unqualified/ambiguous VALUE, both
-    variable kinds, and full deep contexts. Do not normalize an omitted level
-    into an invented authored AST argument.
-78. **Build/test datetime TRUNC (sibling, S).** Reuse trailing-part expression
-    placement coverage from LAST_DAY, not its allowed-part set or semantics.
-    Assert `value/level` order, invalid part, unqualified/ambiguous VALUE, and
-    both variable kinds. Retain scenario 54 numeric/one-argument/DDL controls;
-    one-argument TRUNC stays generic without distinguishing semantic evidence.
-79. **Build/test TIME_SLICE (primary, D).** Unique
-    `value/slice_length/level/[boundary]` signature. Cover both expression
-    fields with qualified/unqualified/formula/substitution inputs, ambiguity
-    separately in each, valid/invalid part, and omitted/explicit boundary
-    choices and invalid boundary. Replicate deep contexts with timestamp/date
-    anchors and appropriate length expressions; do not parse boundary as a
-    normal source column or borrow DATEADD's validity set.
-80. **Build/test NEXT_DAY (primary, D).** Primary for `value/weekday` metadata.
-    Use documented weekday spellings and its dedicated invalid-weekday
-    contract; there is no date-part parameter. Include unqualified/ambiguous
-    VALUE and both variable kinds, then full deep contexts with date outputs.
-81. **Build/test PREVIOUS_DAY (sibling, S).** Reuse weekday-family construction
-    but preserve its own invocation and direction. Include valid/invalid
-    weekday, unqualified/ambiguous VALUE, both variable types, and no context
-    matrix duplication. Do not label its weekday failure a DATEADD part error.
-82. **Build/test DATE_BIN (primary, D).** Unique three-expression
-    `stride/source/origin`, with no metadata part. Use interval, timestamp, and
-    origin anchors; test each expression slot's collection and substitutions.
-    Include separate source/origin ambiguity and a column-backed stride where
-    accepted. Replicate deep contexts and preserve stride/source/origin order;
-    no invalid-date-part test is applicable.
-83. **Build/test AGE (primary, D).** Unique optional expression arity: one
-    `value` or two `left/right` operands. Run simple construction/resolution
-    cases for both overloads, and adapt each deep context category to both
-    forms without an unnecessary Cartesian product. Assert interval-valued
-    results, left/right order, omitted versus present fields, and ambiguity
-    in each operand. No part metadata/part diagnostic applies.
-84. **Build/test MAKE_DATE (primary, D).** Primary for three ordered numeric
-    expression fields `year/month/day`. All are ordinary expressions, not
-    date-part codes. Distribute qualified/unqualified/formula inputs and both
-    substitution kinds across every field, including field-local ambiguity,
-    then deep date-output context tests.
-85. **Build/test MAKE_TIME (sibling, S).** Reuse three-numeric-field collection
-    coverage with `hour/minute/second`, preserving different field names and
-    supported second precision. Include unqualified/ambiguous input cases and
-    both substitution kinds for each field. No invalid-part test or replicated
-    deep placement matrix applies.
-86. **Build/test MAKE_TIMESTAMP (primary, D).** Primary for six numeric
-    expression fields `year/month/day/hour/minute/second`. Exercise every field
-    with normal collection/substitutions and field-local ambiguity, then deep
-    timestamp-output contexts. Do not assume three-field constructor tests
-    prove the six-field AST and argument order.
-87. **Build/test MAKE_TIMESTAMPTZ (sibling with unique optional tail, S).** Reuse
-    six-field context coverage, preserving its own invocation. Add explicit
-    simple cases for omitted/explicit timezone expression, both substitution
-    kinds in that field, its qualified/unqualified columns, and ambiguity.
-    This tail is an expression, not a date-part code; test it directly rather
-    than duplicating every placement wrapper.
-88. **Build/test MAKE_INTERVAL (primary, D).** Unique positional/named component
-    signature. Cover full and partial supported forms, source-form retention,
-    expression formulas, both variable types, and ambiguity in each populated
-    component. Deep contexts must exercise both positional and named paths
-    across the suite, with at least one of each in derived/CTE, DML, and set-op
-    categories. Do not invent omitted components or confuse component names
-    with metadata-valued date parts.
-89. **Build/test JUSTIFY_INTERVAL (primary, D).** Primary for one ordinary
-    interval expression `value`, without part metadata. Cover literals,
-    columns, formulas, both substitutions, unqualified success and ambiguity,
-    then interval-appropriate deep context wrappers.
-90. **Build/test JUSTIFY_DAYS (sibling, S).** Reuse the one-interval-expression
-    implementation/coverage with its own invocation; include unqualified/
-    ambiguous VALUE and both variable types. No part diagnostic or placement
-    replication is applicable.
-91. **Build/test JUSTIFY_HOURS (sibling, S).** Same compact obligations as
-    JUSTIFY_DAYS, with its own invocation and normal input dependencies.
-92. **Build/test CLOCK_TIMESTAMP (zero-argument primary, D adapted as Z).**
-    Build a no-argument datetime node with PostgreSQL affinity. Replicate deep
-    contexts using a constant-like anchor, multiple independently aliased
-    occurrences, and calls mixed with ordinary source columns. There are no
-    argument columns, substitutions, parts, or ambiguous function inputs:
-    explicitly mark those S/anchor cases inapplicable. Verify wrapper columns
-    still resolve normally, but never claim they test clock-input ambiguity.
-    Do not nest the function as its own argument. Group only where SQL permits;
-    do not introduce a window OVER directly on a non-window clock function.
-93. **Build/test STATEMENT_TIMESTAMP (zero-argument sibling, Z compact).**
-    Assert invocation, no argument fields/source dependencies, independent
-    output aliases, PostgreSQL affinity, and qualified same-name UDF behavior.
-    Reuse CLOCK_TIMESTAMP placement proof without repeating its context suite.
-94. **Build/test TRANSACTION_TIMESTAMP (zero-argument sibling, Z compact).**
-    Apply the same simple no-argument construction/affinity controls with its
-    own invocation; no invented invalid-part/unqualified-input cases.
-95. **Build/test TIMEOFDAY (zero-argument sibling, Z compact).** Apply compact
-    clock construction controls with its own invocation; its result is text,
-    so any enclosing expression must be text-compatible. Retain a neutral
-    CURRENT_TIMESTAMP comparison control without making it a new family member.
-96. **Build shared signature/validation plumbing without sibling shortcuts.**
-    Reuse the single registry and ordinary expression helpers, but keep
-    per-invocation AST names, supported parts, optional fields, and affinity
-    explicit. Run invalid-date-part FATAL cases for DATEADD, TIMEADD,
-    TIMESTAMPADD, DATEDIFF, TIMEDIFF, TIMESTAMPDIFF, DATE_TRUNC, DATE_PART,
-    EXTRACT, datetime TRUNC, TIME_SLICE, and LAST_DAY individually. Canonical
-    existence alone is not family validity. A compact sibling test must fail
-    if only that invocation is misrouted, swapped, or skips validation.
-97. **Close each build/test action with observable evidence.** Record the
-    function name, implemented signature/form variants, profile S/D/Z, actual
-    tests run and pass/fail counts, and remaining gaps. Only run the current
-    family class/methods during development. Review new AST/symbol/diagnostic
-    goldens against the assertion contract, not just a successful test exit.
-    Update consumers/generation instructions for each newly available signature
-    and retain syntax forms; the extraction documentation describes the new
-    AST directly without a generic-function migration narrative. Do not mark
-    the whole datetime family complete because DATEADD passes.
+### JUSTIFY family plan — MOVED
+
+→ **5.1.5 Entry 2**.
+
+### Clock timestamp family plan — MOVED
+
+→ **5.1.5 Entry 2**.
 
 ### Delivery slices
 
@@ -3911,142 +3306,39 @@ Slice B completion deltas:
 
 ## Entry 5 — Simple Jinja / dbt substitutions
 
-**Status:** Not started — **not** a Jinja interpreter (**Entry 6**).
+**MOVED →** [sql-grammar-5.1.5-workplan.md](./sql-grammar-5.1.5-workplan.md) **Entry 8**.
 
-| Sub | Work | Status |
-|-----|------|--------|
-| **5.1** | Tuple/table `{{ source() }}` / `{{ ref() }}` quote and spacing variants | Not started |
-| **5.2** | Predicand/column Jinja in non-table positions | Not started |
-| **5.3** | File-prefix Jinja: skip/collect as unexamined comments (bracket-matched) | Not started |
-| **5.4** | **2.5 closure** — Jinja-authored DNC rollup (§2.5 starter in git) without `PARSE_TIMEOUT` | Not started (needs **5.1**) |
-
-**Platform constraints:** [panto-variable-inheritance-using-bundles.md](./panto-variable-inheritance-using-bundles.md)
-
-**Detail:** git — former `parser-defects-enhancements-workplan.md` Phase 6.
-
----
+Specification, phases, and acceptance criteria were consolidated into the 5.1.5 master plan on 2026-12-11. Do not track open work in this file.
 
 ## Entry 6 — Deep Jinja / SCRIPT prefix *(optional)*
 
-**Status:** Not started — **do not start until Entry 5 accepted** unless product requires compile-time shape change.
+**MOVED →** [sql-grammar-5.1.5-workplan.md](./sql-grammar-5.1.5-workplan.md) **Entry 9**.
 
-| Sub | Work |
-|-----|------|
-| **6.1** | Parse Entry **5.3** prefix bucket under SCRIPT endpoint (`config`, `set`, `snapshot`, …) |
-
-Further 7.x (`{% if %}`, macros, filters, dbt_utils) — add when phase activated.
-
-**Spec:** [panto-language-enhancements-grammar-safe-dynamic-expansion-2.md](./panto-language-enhancements-grammar-safe-dynamic-expansion-2.md) (overlaps strategic intent with **Entry 8**).
-
-**Detail:** git — former `parser-defects-enhancements-workplan.md` Phase 7.
-
----
+Specification, phases, and acceptance criteria were consolidated into the 5.1.5 master plan on 2026-12-11. Do not track open work in this file.
 
 ## Entry 7 — Panto variable types × parser endpoints (tests)
 
-**Status:** Bounded final 5.1.4 test slice complete (2026-12-08); broader
-endpoint/type matrix deferred. This is engineering coverage, not new grammar.
+**MOVED →** [sql-grammar-5.1.5-workplan.md](./sql-grammar-5.1.5-workplan.md) **Entry 10**.
 
-**Theme:** Seven substitution `type=` values × sixteen parse endpoints — fill golden gaps.
-
-**8.1 endpoint gaps (summary):**
-
-| Endpoint | Gap |
-|----------|-----|
-| `INSERT` | Closed — SQL/INSERT endpoint parity has complete extractor goldens, including a minimal query variable |
-| `DELETE` | Closed — complete extractor goldens plus positioned Snowflake diagnostic |
-| `SCRIPT` | Closed — per-statement substitution and array-output goldens |
-| `DDL` | Subs in DDL templates — only if product needs |
-| `VALUES` | Closed for 5.1.4 — a direct variable cell reports positioned fatal `VALUES_CELL_VARIABLE_UNSUPPORTED`; variables nested in supported cell expressions retain their established predicand behavior |
-| `LITERAL` | N/A (document only) |
-
-**8.2 bounded dispositions:** existing `EXISTS <var>` tuple behavior, minimal
-`INSERT … <queryVar>` query typing, and direct `VALUES`-cell variable rejection
-are covered with complete goldens and exact diagnostics. Jinja predicands remain
-deferred to **Entry 5.2**.
-
-**Completion evidence:** focused VALUES/array-expression regressions: 1,088
-passed; default accuracy gate (`mvn -pl parse -Pisolated-build test`): 5,496
-tests, 0 failures, 0 errors, 62 skipped. All selected positive cases assert full
-extractor outputs; diagnostics assert code, severity, position, source token,
-and readable message text.
-
-**Deferred:** exhaustive seven-type × sixteen-endpoint enumeration and
-traceability accounting, DDL substitution templates, Jinja predicands, and any
-new grammar or product behavior discovered while adding the selected tests.
-
-**References:** `SQLParserEndPoints.java`, `SqlEventWalkerNonSqlEndpointParserTests`, `SqlASTWalkerHelper.resolveSubstitutionValueTypeFromContext`.
-
-**Detail:** git — former `parser-defects-enhancements-workplan.md` Phase 8.
-
----
+Specification, phases, and acceptance criteria were consolidated into the 5.1.5 master plan on 2026-12-11. Do not track open work in this file.
 
 ## Entry 8 — Panto cardinality & grammar-safe dynamic AST expansion
 
-**Status:** Deferred beyond 5.1.4 — exploratory design only; not part of final
-`Fall-2026-Extensions` implementation.
+**MOVED →** [sql-grammar-5.1.5-workplan.md](./sql-grammar-5.1.5-workplan.md) **Entry 11**.
 
-**Do not duplicate spec.** Authoritative design: [panto-language-enhancements-grammar-safe-dynamic-expansion-2.md](./panto-language-enhancements-grammar-safe-dynamic-expansion-2.md) (delivery sequence 9.1–9.5 in that doc).
-
-**Platform:** [panto-variable-inheritance-using-bundles.md](./panto-variable-inheritance-using-bundles.md) — parser/walker changes must preserve bundle/substitution semantics.
-
-**Detail:** git — former `parser-defects-enhancements-workplan.md` Phase 9.
-
----
+Specification, phases, and acceptance criteria were consolidated into the 5.1.5 master plan on 2026-12-11. Do not track open work in this file.
 
 ## Entry 9 — DDL structured options parsing
 
-**Status:** Not started (product-triggered)  
-**Prerequisite:** Phase 20 DDL walker hygiene ✅ (walked `subMap`, not ctx scrape)
+**MOVED →** [sql-grammar-5.1.5-workplan.md](./sql-grammar-5.1.5-workplan.md) **Entry 12**.
 
-**Goal:** Promote high-value clauses from opaque `generic_ddl_options` blobs to typed AST flags (`if_not_exists`, `or_replace`, …); keep unmodeled tails opaque.
-
-| Phase | Work |
-|-------|------|
-| **9.D0** | Product trigger + v1 clause list (`IF NOT EXISTS`, `IF EXISTS`, `OR REPLACE`, …) |
-| **9.D1** | Grammar inventory |
-| **9.D2** | Grammar + walker for v1 |
-| **9.D3** | `SqlEventWalkerScriptsAndDDLTests` structure proofs |
-| **9.D4** | Generator round-trip *(optional)* → **Entry 10** |
-| **9.D5** | Expand by demand |
-
-**Tests (proposed):** `createTableIfNotExistsParsedOptionsTest`, `createViewOrReplaceParsedOptionsTest`, `dropTableIfExistsParsedOptionsTest`, `createTableUnmodeledOptionsRemainOpaqueTest`.
-
-**Detail:** git — former `ddl-structured-options-parsing-workplan.md`.
-
----
+Specification, phases, and acceptance criteria were consolidated into the 5.1.5 master plan on 2026-12-11. Do not track open work in this file.
 
 ## Entry 10 — SQL statement generator completion
 
-**Status:** Milestone ✅ (~51 round-trips); **expansion not started**
+**MOVED →** [sql-grammar-5.1.5-workplan.md](./sql-grammar-5.1.5-workplan.md) **Entry 13**.
 
-**Code:** `generators/SQLStatementGenerator.java`, `AbstractSQLASTGenerator.java`  
-**Tests:** `generators/SQLStatementGeneratorTest`
-
-**Architecture:** Walker mumble-key AST → generator `emit*` / `on*`; unhandled shapes → `Unexpected node`.
-
-| Area | Milestone status |
-|------|------------------|
-| INSERT / UPDATE / DELETE / TRUNCATE | ✅ |
-| SELECT core + WITH / VALUES / SCRIPT | ✅ / 🟡 |
-| Opaque DDL CREATE/ALTER/DROP | ✅ |
-| PIVOT / UNPIVOT exercised shapes | ✅ |
-| Set ops INTERSECT/EXCEPT depth | 🟡 |
-| Table functions matrix | 🟡 |
-| CASE / IN / LIKE ANY / windows / Jinja map | 🔴 |
-| Endpoint trees (predicand, condition, …) | 🔴 stubs |
-
-**Phases (summary):** **0** inventory + round-trip contract + gate profile; **1** leaves/literals; **2** expressions; **3** predicates; **4** functions; **5** FROM/joins; **6** modifiers; **7** windows; **8–11** statements/DML/DDL/script. Work bottom-up when extending.
-
-**Related:** Entry **9.D4** for typed DDL flags; Entry **1.D** for new datetime AST nodes.
-
-**Datetime deferral note (2026-11-16):** `datetime_function` generator support
-for the newly delivered Entry 1 Snowflake datetime families is intentionally
-deferred here (Entry 10) per release-scoping decision.
-
-**Inventory (auto):** `parse/tools/sql_generator_phase0_inventory.py` → `parse/documents/coverage/sql_generator_phase0_inventory.md` (regenerate after grammar/generator changes).
-
----
+Specification, phases, and acceptance criteria were consolidated into the 5.1.5 master plan on 2026-12-11. Do not track open work in this file.
 
 ## Entry 11 — Walker `exit*` coverage (JaCoCo)
 
@@ -4191,51 +3483,9 @@ The `join_extension` group is a separate 5.1.x behaviour, not part of this defec
 
 ## Entry 15 — Scope-aware join extension deferral (enhancement)
 
-**Status:** Not started — follows **Entry 14**; requires a rework of walker diagnostic capture  
-**Kind:** Enhancement
+**MOVED →** [sql-grammar-5.1.5-workplan.md](./sql-grammar-5.1.5-workplan.md) **Entry 14**.
 
-**Release scope:** **Entirely deferred beyond 5.1.4**, including the previously
-selected C1 same-scope join-extension visibility characterization, C2
-non-lateral derived/out-of-scope CTE non-visibility characterization, and C3
-sibling set-operation isolation characterization. Neither those tests nor the
-broader diagnostic-subsystem rework is a 5.1.4 release prerequisite. Entry 14's
-documented accepted release behavior remains unchanged.
-
-**Goal:** Defer a missing-table/column diagnostic to a join extension only when that join extension could actually make the reference valid, and attribute each deferred reference to the specific join extension variable(s) that could satisfy it.
-
-**Visibility rules to implement.** A join extension attached to query scope *Q* (`FROM … <ext>` of *Q*) adds table aliases, and through them columns, that are visible to:
-
-- *Q*'s own SELECT list, `WHERE`, `GROUP BY`, `HAVING`, `QUALIFY`, `ORDER BY`, window clauses, and `ON` conditions of joins inside the extension;
-- correlated references inside subqueries nested in those clauses (scalar, `EXISTS`, `IN`, quantified, lateral), at any depth, unless an intermediate scope shadows the alias.
-
-It is **not** visible to:
-
-- non-lateral derived tables in *Q*'s `FROM` list, or CTE bodies defined outside *Q* (including a CTE whose body references its own name, as in q3852);
-- sibling set-operation branches;
-- enclosing (outer) queries. Aliases never flow outward; only *Q*'s output interface does.
-
-**Output propagation (the "queries that reference their outputs" case).** If *Q* projects a wildcard (`*` or `alias.*`) over a source set that includes a join extension, *Q*'s output interface is *open*: the snippet may add output columns. A consumer of *Q*, such as an outer query reading `agg.col`, a CTE reference, or a set-operation peer, should then also defer `QUALIFIED_COLUMN_NOT_FOUND_IN_QUERY_ALIAS` / `UNQUALIFIED_COLUMN_NOT_FOUND_IN_QUERY_ALIASES` against that alias to the originating join extension, instead of treating them as fatal. Explicit (non-wildcard) projections close the interface, and those diagnostics stay fatal.
-
-**Why it needs a diagnostic-subsystem rework.** Today diagnostics are appended to one flat walker list as they are discovered. Some are merged across scopes (`globalQualifiedUnresolvedLocations`, merged-location messages) and de-duplicated by key (`emittedQualifiedSourceNotFoundKeys`), so after the walk a diagnostic can no longer be tied reliably to the scope that raised it or to the scopes that could satisfy it. The precise variant needs:
-
-1. **Scope-attached diagnostics.** Each unresolved reference is recorded against the `def_queryN` scope that owns it (scope path plus reference position), not only in the flat list.
-2. **Pending, not emitted.** Unresolved qualified references are held as pending on their scope. At each scope exit they are either resolved, propagated to the enclosing scope that is visible to them (for correlation), or finalised.
-3. **Join extension ownership.** Each scope records the join extension variables attached to its own `FROM`. A pending reference reaching a scope that owns a join extension, without being shadowed on the way, is deferred to that variable. A reference that leaves every visible scope without meeting one becomes fatal.
-4. **Open-interface taint.** A scope that projects a wildcard over a join-extension source marks its published interface as open, tagged with the originating variable(s). Consumers check the taint before raising `QUALIFIED_COLUMN_NOT_FOUND_IN_QUERY_ALIAS`-type diagnostics.
-5. **Per-variable warnings.** `JOIN_EXTENSION_REQUIRED` lists only the references deferred to that variable. A variable with none produces no warning.
-6. **De-duplication and merged locations** move to finalisation time, so per-scope attribution survives.
-
-**Acceptance (beyond Entry 14):**
-
-- q3201 shape (alias used inside a derived table whose own `FROM` carries the join extension) is still deferred.
-- A missing alias in a CTE or derived table with no join extension stays fatal, even when another scope in the same query has one.
-- Two join extensions in different scopes produce disjoint reference lists.
-- An outer reference to `agg.col` is deferred only when `agg` projects a wildcard over a join-extension source.
-- Entry 14 corpus results: no previously deferred valid template becomes fatal.
-
-**Out of scope:** Inspecting candidate snippet text to decide whether it actually declares the alias. The bound query and the snippet are parsed independently, and the binding is resolved by Panto bundles at generation time.
-
----
+Specification, phases, and acceptance criteria were consolidated into the 5.1.5 master plan on 2026-12-11. Do not track open work in this file.
 
 ## Entry 16 — Set operation with a query variable member loses its output interface
 
@@ -5084,57 +4334,9 @@ source-history evidence, not a successful local 5.0.0 binary replay.
   from Entries 21–23: the tuple-variable example is a valid physical/tuple
   source, not a request to admit opaque QUERY variables to the table dictionary.
 
-### Bounded caller audit and related regression guards
+### Bounded caller audit — MOVED
 
-**Yes, a targeted audit is worthwhile.** The defect is in walker symbol-table
-frame handling, not grammar recognition. Start from merge/pop implementations
-and their callers, then map those callers to grammar productions for realistic
-SQL regressions. Do not search every grammar rule or rerun the completed
-IN-list investigation before implementing.
-
-The source search performed while updating this proposal found two direct
-implementation callers of `popSymbolTablePutAll`:
-
-| Merge path | Callers / contexts to assess | Classification |
-|------------|-----------------------------|----------------|
-| `popPredicateFrameSymbolTableMerge` | IN values, EXISTS values, predicand subqueries, quantified comparisons | IN ordinary-list overwrite confirmed; other contexts are audit candidates or isolation controls, not confirmed defects |
-| `popFrameAndMergeIntoParent` | Passthrough `exitIntersected_query`, passthrough `exitUnionized_query`, and insert-source primary exit after source finalization | Audit candidates; no additional defect or runtime failure established |
-
-Relevant productions in
-[SQLSelectParser.g4](../src/main/antlr4/sql/SQLSelectParser.g4) include
-`in_predicate_value`, `exists_predicate_value`, `predicand_subquery`,
-`quantified_comparison_predicate`, `intersected_query`, and `unionized_query`.
-Passthrough union/intersection grammar frames can occur even without an actual
-set operator. Inspect their existing finalization and scope ownership rather
-than assuming every such frame contains transferable unresolved references.
-
-For each distinct path, record:
-
-1. Whether the exit merges, publishes, or discards the frame, and where
-   unresolved entries are consumed, resolved, partitioned, or retained.
-2. Whether both parent and child can contain eligible unresolved entries at
-   merge time; whether overlapping column names refer to distinct SQL sites.
-3. Whether the shared contract protects the path, or the caller intentionally
-   preserves local entries under a named scope instead.
-4. The existing observable regression that covers it, or a small new SQL
-   regression needed to demonstrate accumulation or isolation.
-
-Inspect any other raw symbol-table `putAll`/`put` near these frame boundaries
-only to establish whether it can replace an accumulation bucket. Do not treat
-AST assembly `putAll`, intentional scope publication, or resolved-bucket
-replacement as this defect solely because the operation has the same name.
-Keep the audit limited to reference loss and scope safety coupled to Entry 24;
-record unrelated findings separately instead of silently expanding the fix.
-
-Add a few representative regressions for distinct uncovered behaviors, not
-a matrix of every grammar production. In particular, require preservation of
-parent-only references, child-only references, and repeated-name occurrence
-tokens. Include an IN in a later WHEN with no AND/OR between the lists, ordinary
-comparison references before an IN, and nested expression/frame controls.
-These are proposed regression cases; their exact SQL shapes have not yet been
-replayed. Actual IN/EXISTS/scalar/quantified subqueries and set-operation sibling
-boundaries are negative isolation controls, not permission to merge their
-local references into the enclosing query.
+→ **[sql-grammar-5.1.5-workplan.md](./sql-grammar-5.1.5-workplan.md) Entry 15**.
 
 ### Future-agent prevention guard — deliver with the fix
 
@@ -5526,145 +4728,9 @@ scope/ambiguity rules merely to force a `queryN` reference.
 
 ## Entry 29 — Parser-owned structured lineage and explanation
 
-**Status:** Entirely deferred beyond 5.1.4 by owner decision 2026-12-08.
-This includes `_symbol_query_ref` AST-to-`def_*` references, generator
-non-emission, correspondence assertions, incremental complete-golden migration,
-and structured lineage/report production. Retain the approved design below for
-a future parser upgrade; none of it is a 5.1.4 release prerequisite.
-**Handoff:** [complete 5.1.4 lineage plan](<./514 defect and enhancement requirements/complete-5.1.4-lineage-plan.md>).
+**MOVED →** [sql-grammar-5.1.5-workplan.md](./sql-grammar-5.1.5-workplan.md) **Entry 16**.
 
-### Goal and dependencies
-
-Evaluate the handoff's proposal for the parser to publish a structured lineage
-graph and a human-readable explanation derived from it, allowing RMCP to be a
-thin consumer. The report describes desired scope topology, role participation,
-token proof, typed leaves, recursive visibility, set operations, substitutions,
-and optional source-impact tracing. Its proposed API and `PRESUMED` placeholder
-shape are not yet approved. Coordinate query-variable representation and the
-owner-specified warning with Entry 23, dictionary casing with Entry 27, and
-ordered aliases with Entry 28; do not silently settle their open policies here.
-
-### Required precursor — AST-to-symbol query reference
-
-Before designing or implementing the lineage report, add one reserved,
-non-generating metadata reference to every AST structure for which the parser
-generates a published `def_*` symbol-table object tree. The serialized field is
-`_symbol_query_ref`. “Query ref” is the common name for this metadata even when
-the referenced tree is another scope kind: its value may be `queryN`, `unionN`,
-`intersectN`, `valuesN`, or any future reference whose published definition is
-`def_<reference>`. For example, `_symbol_query_ref=query3` points to
-`def_query3`, while `_symbol_query_ref=union1` points to `def_union1`.
-
-- Assign the reference when the parser creates the corresponding symbol scope;
-  never recover it later from AST position, traversal order, aliases, names, or
-  unrestricted symbol-table search.
-- Cover top-level and nested SELECTs, CTE bodies, derived tables,
-  scalar/predicate subqueries, set-operation composites and members, VALUES,
-  and query-bearing DML/SCRIPT structures wherever those constructs publish a
-  distinct `def_*` scope.
-- Define `_symbol_query_ref` as metadata, not SQL syntax. Parser-owned and
-  downstream SQL generators must ignore it, must not emit its value, and must
-  exclude it from numeric-child counts, single-child unwrapping, ordering, and
-  other AST-shape decisions.
-- Preserve the field when an application transforms and republishes an AST;
-  applications that only generate SQL may ignore it. Its absence identifies an
-  older payload and must not be reconstructed by guessing.
-- Prove exact one-to-one applicable-AST-structure/`def_*` correspondence, uniqueness within a
-  parse result, correct nested/set-op/SCRIPT placement, and byte-equivalent SQL
-  generation before and after metadata insertion.
-
-This direct AST-to-`def_*` reference is the approved starting model. Build the
-new lineage report only after it is present and verified, using the AST for
-expression structure and the referenced symbol scope for name resolution and
-visibility.
-
-### Incremental full-golden migration
-
-The existing AST tests must finish with complete literal expected strings that
-include every `_symbol_query_ref`. Do not normalize the AST, remove the
-metadata for comparison, replace full goldens with partial assertions, or use a
-legacy compatibility assertion. Because the AST uses `HashMap` extensively,
-adding an entry may also change serialized subtree order; do not broaden this
-work into an ordered-map conversion merely to preserve old `toString()` order.
-Review such ordering movement as part of the complete before/after AST instead.
-
-1. Implement correspondence assertions first in a small set of representative
-   scenarios: simple query, nested/derived query, CTE, set operation, VALUES,
-   scalar/predicate subquery, DML, and SCRIPT.
-2. In every scenario assert that each `_symbol_query_ref=x` resolves to
-   `def_x`, each applicable `def_*` has the corresponding AST reference, nested
-   and sibling references remain distinct, and SQL generators ignore the
-   metadata.
-3. Begin golden replacement with individual representative methods, then
-   complete the smallest test classes. For each changed test capture the class
-   and method, complete previous AST string, complete replacement AST string,
-   and the references with their matching `def_*` entries.
-4. Present the complete before/after strings for owner confirmation during the
-   initial batches. Categorize observed differences as reference insertion,
-   incidental `HashMap` ordering movement, or other structural/content change.
-   The last category requires explanation and confirmation before accepting
-   that test; ordering movement is reviewed rather than rejected automatically.
-5. Replace the entire expected AST literal with the confirmed actual AST,
-   including all references. Update no non-AST golden merely to make the batch
-   pass.
-6. Increase batch size only after confirmed clean results: representative
-   methods, one small class, two or three small classes, medium classes, and
-   finally one large matrix class at a time.
-7. After each batch run the changed tests and all previously migrated tests
-   cumulatively. Require interface, substitution, table/query dictionary,
-   symbol-table, diagnostic, and generator expectations to remain exact and
-   unchanged.
-8. Once the capture/replacement mechanism is trusted, agree with the owner
-   whether every remaining case still needs its full strings presented or
-   whether the IDE source diff plus correspondence report is sufficient.
-9. Run the full default parser accuracy suite only after the complete AST
-   golden fleet has migrated. The final gate requires full literal AST goldens,
-   complete correspondence coverage, unchanged non-AST contracts, and no
-   metadata-normalization layer.
-
-### Optional future linkage — deferred
-
-Do not require AST-wide node identities, SELECT-item-to-interface identities,
-per-occurrence links, or an `ast_symbol_links` sidecar in the initial Entry 29
-delivery. If the simple query reference plus existing token/location evidence
-later produces obvious and repetitive ambiguous or incorrect matches, a future
-development cycle and release may evaluate those additions. Any such expansion
-must remain versioned, preserve scope/interface visibility, avoid duplicating
-AST and symbol-table semantics, and be separately approved from the initial
-lineage-report contract.
-
-### Phases and acceptance
-
-1. Review the handoff, current parser consumer guides, available RMCP code and
-   corpus evidence; verify external report paths and data availability rather
-   than assuming they exist in this repository.
-2. Approve the exact metadata placement, implement the AST
-   `_symbol_query_ref` links to every corresponding `def_*` tree, document
-   generator handling, complete the incremental full-golden migration above,
-   and verify scope correspondence and generation invariance.
-3. Define and approve the versioned lineage payload, explanation contract, backward
-   compatibility, scope visibility, token evidence, leaf types, unresolved and
-   presumed states, and explicit release scope. Agree measurable corpus
-   thresholds before claiming completion.
-4. Build source-anchored golden cases for each specified construct, including
-   dependent queries, correlated references, set operations, ordered aliases,
-   windows, VALUES, modifiers, scripts, and DML. Verify legal parent/child
-   traversal, no sibling leakage, cycle termination, and graph/prose agreement.
-5. Implement and verify the agreed parser contract; assess the live corpus and
-   report resolvable, presumed and unresolved rates, hop depth, role coverage,
-   dependent-subquery coverage, and source-impact reachability where in scope.
-6. Document the consumer contract and coordinate RMCP adoption separately;
-   retain existing compatibility behavior until a versioned transition is agreed.
-
-**5.1.4 boundary:** complete Phases **1–2** only. Phases **3–6** are the future
-lineage-report program and must not delay final Fall branch packaging.
-
-**Out of scope without further approval:** assuming a concrete placeholder
-schema, claiming presumed outputs are verified, unrestricted deep scope search,
-changing RMCP in this repository, or promoting the optional node-level/sidecar
-design into the initial delivery.
-
----
+Specification, phases, and acceptance criteria were consolidated into the 5.1.5 master plan on 2026-12-11. Do not track open work in this file.
 
 ## Entry 30 — Double-quoted Snowflake datetime-part aliases
 

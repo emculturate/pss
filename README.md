@@ -54,9 +54,9 @@ Keep isolated test builds separate, but do not distribute JARs from
 The reactor builds the parser and companion documentation together, including
 the release-test suite. The principal handoff files for the current version are:
 
-- `parse/target/pss-parse-5.1.4-1-fat.jar`
-- `pss-parse-docs/target/pss-parse-docs-5.1.4-1.jar`
-- `pss-parse-docs/target/pss-parse-docs-5.1.4-1-agent-kit.zip`
+- `parse/target/pss-parse-5.1.5-1-fat.jar`
+- `pss-parse-docs/target/pss-parse-docs-5.1.5-1.jar`
+- `pss-parse-docs/target/pss-parse-docs-5.1.5-1-agent-kit.zip`
 
 The standard parser and test JARs are also produced in `parse/target/`.
 The optional agent kit contains the same consumer guides plus installation

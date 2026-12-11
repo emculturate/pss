@@ -18,7 +18,7 @@ REPORT = (
     / "Investigate 514 Diffs Further.md"
 )
 FIXTURE_DIR = REPORT.parent / "sql"
-DEFAULT_JAR = REPO / "parse/target-maven/pss-parse-5.1.4-1-fat.jar"
+DEFAULT_JAR = REPO / "parse/target-maven/pss-parse-5.1.5-1-fat.jar"
 DEFAULT_SUMMARY = REPORT.parent / "entry30-current-source-replay.json"
 ENTRY30_ROWS = (138, 193, 306, 325, 333, 346, 347, 360)
 
