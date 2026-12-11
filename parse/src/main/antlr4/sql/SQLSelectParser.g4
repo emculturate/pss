@@ -75,7 +75,14 @@ options {
   }
 
   private boolean isAllowedImplicitAlias(String name) {
-    return !isDisallowedSetOperatorAlias(name) && !isDisallowedJoinKeywordAlias(name);
+    // QUALIFY <condition> must not become an alias followed by a join-extension variable.
+    int next = _input.LA(2);
+    boolean qualifyCondition = "qualify".equalsIgnoreCase(name)
+        && (next == Variable_Identifier
+            || next == Extended_Variable_Identifier
+            || next == Mixed_Variable_Identifier);
+    return !isDisallowedSetOperatorAlias(name) && !isDisallowedJoinKeywordAlias(name)
+        && !qualifyCondition;
   }
 
   private boolean isSnowflakeTableFunctionModeLiteral(String functionName, String tokenText) {
@@ -790,7 +797,7 @@ select_all_columns
   ;
 
 wildcard_reference
-  : (tb_name=Identifier DOT)? MULTIPLY
+  : (tb_name=identifier DOT)? MULTIPLY
   ;
 
 /*
@@ -1214,8 +1221,7 @@ column_primary
 */
    
 predicand_primary
-  : extract_expression
-  | date_part_expression
+  : datetime_function
   | value_expression_primary
   | string_value_expression
   | sign numeric_primary
@@ -1238,6 +1244,7 @@ value_expression_primary_core
 
 value_expression_primary_suffix
   : CAST_OPERATOR data_type                              # castSuffix
+  | COLON path_name=identifier                           # jsonPathSuffix
   | LEFT_BRACKET subscript_index RIGHT_BRACKET            # arraySubscriptSuffix
   ;
 
@@ -1252,22 +1259,166 @@ parenthesized_value_expression
 
 nonparenthesized_value_expression_primary
   : unsigned_literal
+  | array_literal_expression
   | column_reference
   | variable_identifier
   | aggregate_function
   | ordered_aggregate_expression
   | case_expression
   | cast_function_expression
-  | routine_invocation
   | position_function
+  | datetime_function
+  | array_set_binary_function
+  | array_mutator_function
+  | array_transform_function
+  | array_unary_transform_function
+  | array_conversion_seed_function
+  | array_range_seed_function
+  | array_position_seed_function
+  | array_zip_seed_function
+  | array_higher_order_function
+  | routine_invocation
   | window_over_partition_expression
   | predicand_subquery
+  ;
+
+array_literal_expression
+  : LEFT_BRACKET array_literal_elements? RIGHT_BRACKET
+  ;
+
+array_literal_elements
+  : value_expression (COMMA value_expression)*
   ;
 
 predicand_subquery
 // scalar subquery used in an anonymous location in a condition or value expression, such as in a comparison predicate 
 //or in a select item expression
   : subquery
+  ;
+
+array_higher_order_function
+  : function=(FILTER | TRANSFORM)
+    LEFT_PAREN array_operand=value_expression COMMA unary_lambda_expression RIGHT_PAREN
+  | function=REDUCE
+    LEFT_PAREN array_operand=value_expression COMMA initial_value=value_expression
+    COMMA reduce_lambda_expression RIGHT_PAREN
+  ;
+
+unary_lambda_expression
+  : lambda_parameter LAMBDA_ARROW body=value_expression
+  | LEFT_PAREN lambda_parameter RIGHT_PAREN LAMBDA_ARROW body=value_expression
+  ;
+
+reduce_lambda_expression
+  : LEFT_PAREN lambda_parameter COMMA lambda_parameter RIGHT_PAREN
+    LAMBDA_ARROW body=value_expression
+  | lambda_parameter COMMA lambda_parameter LAMBDA_ARROW body=value_expression
+  ;
+
+lambda_parameter
+  : name=identifier data_type?
+  ;
+
+array_set_binary_function
+  : function=array_set_binary_function_name
+    LEFT_PAREN left_operand=value_expression
+    COMMA right_operand=value_expression RIGHT_PAREN
+  ;
+
+array_set_binary_function_name
+  : ARRAY_CAT
+  | ARRAY_EXCEPT
+  | ARRAY_INTERSECTION
+  | ARRAYS_OVERLAP
+  ;
+
+array_mutator_function
+  : function=array_mutator_function_name
+    LEFT_PAREN first_operand=value_expression
+    COMMA second_operand=value_expression
+    (COMMA third_operand=value_expression)?
+    RIGHT_PAREN
+  ;
+
+array_mutator_function_name
+  : ARRAY_APPEND
+  | ARRAY_PREPEND
+  | ARRAY_INSERT
+  | ARRAY_REMOVE
+  | ARRAY_REMOVE_AT
+  ;
+
+array_transform_function
+  : function=array_transform_function_name
+    LEFT_PAREN first_operand=value_expression
+    COMMA second_operand=value_expression
+    (COMMA third_operand=value_expression)?
+    RIGHT_PAREN
+  ;
+
+array_transform_function_name
+  : ARRAY_TO_STRING
+  | ARRAY_SLICE
+  | ARRAY_REPEAT
+  ;
+
+array_unary_transform_function
+  : function=array_unary_transform_function_name
+    LEFT_PAREN operand=value_expression RIGHT_PAREN
+  ;
+
+array_unary_transform_function_name
+  : ARRAY_DISTINCT
+  | ARRAY_COMPACT
+  | ARRAY_FLATTEN
+  | ARRAY_SIZE
+  | ARRAY_SORT
+  | ARRAY_MAX
+  | ARRAY_MIN
+  | ARRAY_REVERSE
+  | ARRAY_SUM
+  ;
+
+array_conversion_seed_function
+  : function=array_conversion_seed_function_name
+    LEFT_PAREN sql_argument_list RIGHT_PAREN
+  ;
+
+array_conversion_seed_function_name
+  : SPLIT_TO_ARRAY
+  | STRTOK_TO_ARRAY
+  | SPLIT
+  | ARRAYS_TO_OBJECT
+  | TO_ARRAY
+  | AS_ARRAY
+  | IS_ARRAY
+  ;
+
+array_range_seed_function
+  : function=array_range_seed_function_name
+    LEFT_PAREN sql_argument_list RIGHT_PAREN
+  ;
+
+array_range_seed_function_name
+  : ARRAY_GENERATE_RANGE
+  ;
+
+array_position_seed_function
+  : function=array_position_seed_function_name
+    LEFT_PAREN sql_argument_list RIGHT_PAREN
+  ;
+
+array_position_seed_function_name
+  : ARRAY_POSITION
+  ;
+
+array_zip_seed_function
+  : function=array_zip_seed_function_name
+    LEFT_PAREN sql_argument_list RIGHT_PAREN
+  ;
+
+array_zip_seed_function_name
+  : ARRAYS_ZIP
   ;
 /*
 ===============================================================================
@@ -1330,6 +1481,8 @@ set_function_type
   | BITXOR_AGG
   | HASH_AGG
   | ARRAY_AGG
+  | ARRAY_UNION_AGG
+  | ARRAY_UNIQUE_AGG
   | OBJECT_AGG
   | REGR_AVGX
   | REGR_AVGY
@@ -1574,9 +1727,96 @@ factor
   ;
 
 numeric_primary
-  : extract_expression
-  | date_part_expression
+  : datetime_function
   | value_expression_primary
+  ;
+
+datetime_function
+  : snowflake_datetime_add_expression
+  | snowflake_datetime_diff_expression
+  | extract_expression
+  | date_part_expression
+  | snowflake_date_trunc_expression
+  | snowflake_datetime_trunc_expression
+  | snowflake_time_slice_expression
+  | snowflake_day_boundary_expression
+  ;
+
+snowflake_datetime_add_expression
+  : function=snowflake_datetime_add_function
+    LEFT_PAREN level=datetime_part
+    COMMA increment=value_expression
+    COMMA datetime_value=value_expression RIGHT_PAREN
+  ;
+
+snowflake_datetime_add_function
+  : DATEADD | TIMEADD | TIMESTAMPADD
+  ;
+
+snowflake_datetime_diff_expression
+  : function=snowflake_datetime_diff_function
+    LEFT_PAREN level=datetime_part
+    COMMA left_operand=value_expression
+    COMMA right_operand=value_expression RIGHT_PAREN
+  ;
+
+snowflake_datetime_diff_function
+  : DATEDIFF | TIMEDIFF | TIMESTAMPDIFF
+  ;
+
+snowflake_date_trunc_expression
+  : function=DATE_TRUNC
+    LEFT_PAREN level=datetime_part
+    COMMA datetime_value=value_expression RIGHT_PAREN
+  ;
+
+snowflake_datetime_trunc_expression
+  : function=(TRUNC | TRUNCATE)
+    LEFT_PAREN datetime_value=value_expression
+    COMMA level=datetime_part RIGHT_PAREN
+  ;
+
+snowflake_time_slice_expression
+  : function=TIME_SLICE
+    LEFT_PAREN datetime_value=value_expression
+    COMMA slice_length=value_expression
+    COMMA level=datetime_part
+    (COMMA boundary=snowflake_time_slice_boundary)? RIGHT_PAREN
+  ;
+
+snowflake_time_slice_boundary
+  : character_literal
+  | identifier
+  | END
+  ;
+
+snowflake_day_boundary_expression
+  : snowflake_last_day_expression
+  | snowflake_next_day_expression
+  | snowflake_previous_day_expression
+  ;
+
+snowflake_last_day_expression
+  : function=LAST_DAY
+    LEFT_PAREN datetime_value=value_expression
+    (COMMA level=datetime_part)? RIGHT_PAREN
+  ;
+
+snowflake_next_day_expression
+  : function=NEXT_DAY
+    LEFT_PAREN datetime_value=value_expression
+    COMMA weekday=snowflake_weekday_token RIGHT_PAREN
+  ;
+
+snowflake_previous_day_expression
+  : function=PREVIOUS_DAY
+    LEFT_PAREN datetime_value=value_expression
+    COMMA weekday=snowflake_weekday_token RIGHT_PAREN
+  ;
+
+snowflake_weekday_token
+  : character_literal
+  | identifier
   ;
 
 sign
@@ -1594,31 +1834,32 @@ sign
   ; */
 
 extract_expression
-  : EXTRACT LEFT_PAREN extract_field_string=extract_field FROM extract_source RIGHT_PAREN
+  : EXTRACT LEFT_PAREN extract_field_string=extract_field (FROM | COMMA) extract_source RIGHT_PAREN
   ;
 
-// Comma form EXTRACT(part, source) is not this rule — it parses as routine_invocation (function AST).
-// Only the FROM keyword between field and source selects extract_expression (same policy as date_part_expression).
-
-// Comma form DATE_PART(part, source) parses as routine_invocation, not this rule.
+// Both DATE_PART forms treat the field as metadata, never as a value-expression column.
 date_part_expression
-  : DATE_PART LEFT_PAREN date_part_field=extract_field FROM date_part_source=extract_source RIGHT_PAREN
+  : DATE_PART LEFT_PAREN date_part_field=extract_field (FROM | COMMA) date_part_source=extract_source RIGHT_PAREN
   ;
 
 extract_field
+  : datetime_part
+  ;
+
+datetime_part
   : primary_datetime_field
   | time_zone_field
   | extended_datetime_field
-  | snowflake_extract_field
+  | snowflake_datetime_part
   | character_literal
+  | identifier
   ;
 
 // Snowflake EXTRACT date/time parts — must precede `Identifier` (same-length names otherwise lex as identifiers).
-snowflake_extract_field
+snowflake_datetime_part
   : DAYOFMONTH | DAYOFWEEK | DAYOFWEEKISO | DAYOFYEAR
   | WEEKISO | WEEKOFYEAR
   | EPOCH_SECOND | EPOCH_MILLISECOND | EPOCH_MICROSECOND
-  | identifier
   ;
 
 time_zone_field
@@ -2150,6 +2391,7 @@ function_names_for_reserved_words
   | IFF
   | MD5
   | REVERSE
+  | TRUNCATE
   ;
 
 sql_argument_list
@@ -2351,6 +2593,7 @@ nonreserved_keywords
   | 	MILLISECONDS
   | 	MIN
   | 	MINUTE
+  | 	MODE
   | 	MONEY
   | 	MONTH
   | 	NAME	 // POSTGRES
@@ -2409,6 +2652,7 @@ nonreserved_keywords
   | 	TINYINT
   | 	TO
   | 	TRIM
+  | 	TRUNCATE
   | 	UNION    // HIVE
   | 	UNKNOWN
   | 	UPDATE
@@ -2511,6 +2755,107 @@ nonreserved_keywords
   | FOR
   | INCLUDE
   | EXCLUDE
+  // Entry 18: contextual keywords also usable as column, alias, and CTE names
+  | POSITION
+  | INPUT
+  | PATH
+  // Late-added words retain their syntax roles but are also valid object names.
+  | QUALIFY
+  | CHARINDEX
+  | INSTR
+  | IFF
+  | MD5
+  | REVERSE
+  | QUERY_HSTORY
+  | RECURSIVE
+  | LATERAL
+  | ROWCOUNT
+  | TIMELIMIT
+  | FILES
+  | FILE_FORMAT
+  | IGNORE_CASE
+  | MAX_FILE_COUNT
+  | MAX_RECORDS_PER_FILE
+  | KIND
+  | JOB_ID
+  | DAYOFMONTH
+  | DAYOFWEEK
+  | DAYOFWEEKISO
+  | DAYOFYEAR
+  | WEEKISO
+  | WEEKOFYEAR
+  | EPOCH_MICROSECOND
+  | EPOCH_MILLISECOND
+  | EPOCH_SECOND
+  | SETS
+  | WITHIN
+  // Entry 1: retain generic calls and qualified UDFs until dedicated rules apply
+  | DATEADD
+  | TIMEADD
+  | TIMESTAMPADD
+  | DATEDIFF
+  | TIMEDIFF
+  | TIMESTAMPDIFF
+  | DATE_TRUNC
+  | TRUNC
+  | TIME_SLICE
+  | LAST_DAY
+  | NEXT_DAY
+  | PREVIOUS_DAY
+  | DATE_BIN
+  | AGE
+  | MAKE_DATE
+  | MAKE_TIME
+  | MAKE_TIMESTAMP
+  | MAKE_TIMESTAMPTZ
+  | MAKE_INTERVAL
+  | JUSTIFY_DAYS
+  | JUSTIFY_HOURS
+  | JUSTIFY_INTERVAL
+  | CLOCK_TIMESTAMP
+  | STATEMENT_TIMESTAMP
+  | TRANSACTION_TIMESTAMP
+  | TIMEOFDAY
+  // Entry 4 array-family function identifiers
+  | ARRAY_CONSTRUCT
+  | ARRAY_CONSTRUCT_COMPACT
+  | ARRAY_CONSTRUCT_STRUCTURED
+  | ARRAY_CONTAINS
+  | ARRAY_UNION_AGG
+  | ARRAY_UNIQUE_AGG
+  | ARRAY_APPEND
+  | ARRAY_PREPEND
+  | ARRAY_INSERT
+  | ARRAY_REMOVE
+  | ARRAY_REMOVE_AT
+  | ARRAY_TO_STRING
+  | ARRAY_DISTINCT
+  | ARRAY_CAT
+  | ARRAY_EXCEPT
+  | ARRAY_INTERSECTION
+  | ARRAYS_OVERLAP
+  | ARRAY_COMPACT
+  | ARRAY_FLATTEN
+  | ARRAY_GENERATE_RANGE
+  | ARRAY_POSITION
+  | ARRAY_SIZE
+  | ARRAY_SLICE
+  | ARRAY_SORT
+  | ARRAY_MAX
+  | ARRAY_MIN
+  | ARRAY_REVERSE
+  | ARRAY_SUM
+  | ARRAY_REPEAT
+  | ARRAYS_ZIP
+  | ARRAYS_TO_OBJECT
+  | SPLIT
+  | SPLIT_TO_ARRAY
+  | STRTOK_TO_ARRAY
+  | TO_ARRAY
+  | AS_ARRAY
+  | IS_ARRAY
+  | TRANSFORM
+  | REDUCE
   ;
 
 /*
@@ -3317,16 +3662,19 @@ Population_Identifier
 
 /*
 ===============================================================================
-  Late-added reserved keywords
+  Late-added keywords
   Keep near Identifier to minimize token-number shifts in legacy tests.
+  Add word keywords to nonreserved_keywords as well, preserving object-name use.
 ===============================================================================
 */
 
 QUALIFY : Q U A L I F Y;
+// Entry 18 contextual identifier; keep its existing token position.
 POSITION : P O S I T I O N;
 CHARINDEX : C H A R I N D E X;
 INSTR : I N S T R;
 DELETE : D E L E T E;
+// Entry 18 numeric function alias as well as a DDL keyword.
 TRUNCATE : T R U N C A T E;
 IFF : I F F;
 MD5 : M D '5';
@@ -3340,6 +3688,41 @@ VALIDATE : V A L I D A T E;
 RESULT_SCAN : R E S U L T UNDERLINE S C A N;
 QUERY_HISTORY : Q U E R Y UNDERLINE H I S T O R Y;
 QUERY_HSTORY : Q U E R Y UNDERLINE H S T O R Y;
+// Entry 4 array-family function keywords.
+ARRAY_CONSTRUCT : A R R A Y UNDERLINE C O N S T R U C T;
+ARRAY_CONSTRUCT_COMPACT : A R R A Y UNDERLINE C O N S T R U C T UNDERLINE C O M P A C T;
+ARRAY_CONTAINS : A R R A Y UNDERLINE C O N T A I N S;
+ARRAY_UNION_AGG : A R R A Y UNDERLINE U N I O N UNDERLINE A G G;
+ARRAY_UNIQUE_AGG : A R R A Y UNDERLINE U N I Q U E UNDERLINE A G G;
+ARRAY_APPEND : A R R A Y UNDERLINE A P P E N D;
+ARRAY_PREPEND : A R R A Y UNDERLINE P R E P E N D;
+ARRAY_INSERT : A R R A Y UNDERLINE I N S E R T;
+ARRAY_REMOVE : A R R A Y UNDERLINE R E M O V E;
+ARRAY_REMOVE_AT : A R R A Y UNDERLINE R E M O V E UNDERLINE A T;
+ARRAY_CAT : A R R A Y UNDERLINE C A T;
+ARRAY_EXCEPT : A R R A Y UNDERLINE E X C E P T;
+ARRAY_INTERSECTION : A R R A Y UNDERLINE I N T E R S E C T I O N;
+ARRAYS_OVERLAP : A R R A Y S UNDERLINE O V E R L A P;
+ARRAY_TO_STRING : A R R A Y UNDERLINE T O UNDERLINE S T R I N G;
+ARRAY_DISTINCT : A R R A Y UNDERLINE D I S T I N C T;
+ARRAY_COMPACT : A R R A Y UNDERLINE C O M P A C T;
+ARRAY_FLATTEN : A R R A Y UNDERLINE F L A T T E N;
+ARRAY_GENERATE_RANGE : A R R A Y UNDERLINE G E N E R A T E UNDERLINE R A N G E;
+ARRAY_POSITION : A R R A Y UNDERLINE P O S I T I O N;
+ARRAY_SIZE : A R R A Y UNDERLINE S I Z E;
+ARRAY_SLICE : A R R A Y UNDERLINE S L I C E;
+ARRAY_SORT : A R R A Y UNDERLINE S O R T;
+ARRAY_MAX : A R R A Y UNDERLINE M A X;
+ARRAY_MIN : A R R A Y UNDERLINE M I N;
+ARRAYS_ZIP : A R R A Y S UNDERLINE Z I P;
+SPLIT_TO_ARRAY : S P L I T UNDERLINE T O UNDERLINE A R R A Y;
+STRTOK_TO_ARRAY : S T R T O K UNDERLINE T O UNDERLINE A R R A Y;
+TO_ARRAY : T O UNDERLINE A R R A Y;
+AS_ARRAY : A S UNDERLINE A R R A Y;
+IS_ARRAY : I S UNDERLINE A R R A Y;
+TRANSFORM : T R A N S F O R M;
+REDUCE : R E D U C E;
+// Entry 18 contextual identifiers that retain their FLATTEN argument roles.
 INPUT : I N P U T;
 PATH : P A T H;
 RECURSIVE : R E C U R S I V E;
@@ -3393,9 +3776,51 @@ DATE_PART : [Dd] [Aa] [Tt] [Ee] '_' [Pp] [Aa] [Rr] [Tt] ;
 SETS : S E T S;
 WITHIN : W I T H I N;
 
+/*
+===============================================================================
+  Entry 1: date/time function tokens for delivery slices B-E
+  Part aliases remain identifiers; keep new tokens immediately before Identifier.
+===============================================================================
+*/
+DATEADD : D A T E A D D;
+TIMEADD : T I M E A D D;
+TIMESTAMPADD : T I M E S T A M P A D D;
+DATEDIFF : D A T E D I F F;
+TIMEDIFF : T I M E D I F F;
+TIMESTAMPDIFF : T I M E S T A M P D I F F;
+DATE_TRUNC : D A T E UNDERLINE T R U N C;
+TRUNC : T R U N C;
+TIME_SLICE : T I M E UNDERLINE S L I C E;
+LAST_DAY : L A S T UNDERLINE D A Y;
+NEXT_DAY : N E X T UNDERLINE D A Y;
+PREVIOUS_DAY : P R E V I O U S UNDERLINE D A Y;
+DATE_BIN : D A T E UNDERLINE B I N;
+AGE : A G E;
+MAKE_DATE : M A K E UNDERLINE D A T E;
+MAKE_TIME : M A K E UNDERLINE T I M E;
+MAKE_TIMESTAMP : M A K E UNDERLINE T I M E S T A M P;
+MAKE_TIMESTAMPTZ : M A K E UNDERLINE T I M E S T A M P T Z;
+MAKE_INTERVAL : M A K E UNDERLINE I N T E R V A L;
+JUSTIFY_DAYS : J U S T I F Y UNDERLINE D A Y S;
+JUSTIFY_HOURS : J U S T I F Y UNDERLINE H O U R S;
+JUSTIFY_INTERVAL : J U S T I F Y UNDERLINE I N T E R V A L;
+CLOCK_TIMESTAMP : C L O C K UNDERLINE T I M E S T A M P;
+STATEMENT_TIMESTAMP : S T A T E M E N T UNDERLINE T I M E S T A M P;
+TRANSACTION_TIMESTAMP : T R A N S A C T I O N UNDERLINE T I M E S T A M P;
+TIMEOFDAY : T I M E O F D A Y;
+
+// Entry 4 late-added ARRAY gap tokens, kept near Identifier to minimize token-ID impact.
+ARRAY_REVERSE : A R R A Y UNDERLINE R E V E R S E;
+ARRAY_SUM : A R R A Y UNDERLINE S U M;
+ARRAYS_TO_OBJECT : A R R A Y S UNDERLINE T O UNDERLINE O B J E C T;
+ARRAY_REPEAT : A R R A Y UNDERLINE R E P E A T;
+SPLIT : S P L I T;
+ARRAY_CONSTRUCT_STRUCTURED : A R R A Y UNDERLINE C O N S T R U C T UNDERLINE S T R U C T U R E D;
+LAMBDA_ARROW : '->';
+
 Identifier
   : ('a'..'z'|'A'..'Z'|'_') ('a'..'z'|'A'..'Z'|Digit|'_')*
-  | DOUBLE_QUOTE ('a'..'z'|'A'..'Z'|'_') ('a'..'z'|'A'..'Z'|Digit|'_'|'-')* DOUBLE_QUOTE
+  | DOUBLE_QUOTE (~('"'|'\r'|'\n'|'0'..'9')) (~('"'|'\r'|'\n'))* DOUBLE_QUOTE
   ;
 
 EXPONEN : E ('+' | '-')?;

@@ -1,115 +1,146 @@
 # SqlParseEventWalker — `exit*` method coverage gaps
 
-**Workplan (checklists):** [sql_walker_exit_method_coverage-workplan.md](sql_walker_exit_method_coverage-workplan.md)  
-**Generated:** Aug 9, 2026 (after `cd parse && mvn verify` + JaCoCo `target/site/jacoco/jacoco.xml`)  
+**Role:** current coverage inventory, not a separate workplan. Release scope,
+priorities and closure decisions belong to
+[master workplan Entry 11](../sql-grammar-5.1.4-workplan.md#entry-11--walker-exit-coverage-jacoco).
+Superseded measurement snapshots remain in git history.
+
+**Generated:** Nov 19, 2026, after focused Entry 11 tests, appended to T023's matching full default execution; not a new full-suite run
+
 **Class:** `sql.walker.SqlParseEventWalker`  
-**Scope:** ANTLR listener **`exit*`** methods only (283 total). Not every lexer token or private helper.
+**Scope:** ANTLR listener **`exit*`** methods only (321 total). Not every lexer token or private helper. The Tier 2 release decision below is limited to the twelve approved Entry 11 targets.
 
 ## Summary
 
 | Metric | Count |
 |--------|------:|
-| `exit*` methods | 283 |
+| `exit*` methods | 321 |
 | **Never executed** (0 lines covered by full test suite) | **0** |
-| Executed with **some** missed lines (partial = Tier 2 + Tier 3) | 72 |
-| Fully line-covered (0 missed lines in JaCoCo) | 211 |
+| Executed with **some** missed lines | 69 |
+| Fully line-covered (0 missed lines in JaCoCo) | 252 |
 
 **Interpretation:** A method with **0 covered lines** has no test that walks that grammar alternative end-to-end. **Partial** methods are hit by at least one test but still have branches or error paths uncovered — useful for a second pass, not listed exhaustively below.
 
-## Tier 1 — No test hits these `exit*` methods (priority for new exemplars)
+## Tier 1 — No test hits these `exit*` methods
 
-### Tier 1.1 complete — `exitNamed_columns_join`
+Tier 1 remains closed in this refresh (**no zero-hit `exit*` methods**).
 
-| `exit*` method | Grammar rule / path | Status |
-|----------------|---------------------|--------|
-| `exitNamed_columns_join` | `named_columns_join` | **Covered** — see [workplan T1.1](sql_walker_exit_method_coverage-workplan.md#t11-exitnamed_columns_join--named_columns_join--complete) and `SqlEventWalkerJoinsAndTableResolutionTests` (JOIN USING section). |
+Historical Tier 1 exemplars (`exitNamed_columns_join`, `exitUnpivot_null_policy`, pivot `IN (ANY)`/`IN (SELECT …)`, and T1.5–T1.11 follow-ups) remain covered and are now maintained as regression baseline rather than open gap targets.
 
-### Tier 1.2 complete — `exitUnpivot_null_policy`
+## Tier 2 — Approved release targets, scoped closure (Nov 19, 2026)
 
-| `exit*` method | Grammar rule / path | Status |
-|----------------|---------------------|--------|
-| `exitUnpivot_null_policy` | `unpivot_null_policy` | **Covered** — see [workplan T1.2](sql_walker_exit_method_coverage-workplan.md#t12-exitunpivot_null_policy--unpivot_null_policy--complete) and `SqlEventWalkerPivotUnpivotTests` (`unpivotIncludeNullsNullPolicyAstShapeTest`, `unpivotExcludeNullsNullPolicyAstShapeTest`). |
+The ten remaining targets are closed through five focused strict tests and
+the source-backed dispositions below. Their raw missed-line total fell from
+**41 to 30**. Seven methods still meet the numeric Tier 2 threshold
+(**≥3 missed lines** or **<85%** coverage); they are **not** fully line-covered.
+Their remaining lines require collector shapes that valid grammar/producers
+do not emit. Three methods now have only Tier 3 residuals.
 
-### Tier 1.3–1.4 complete — pivot `IN (ANY)` / `IN (SELECT …)`
+| ID | `exit*` | Lines (cov/total) | % | Missed | Residual disposition |
+|----|---------|-------------------|---|--------|----------------------|
+| T2-01 | `exitPredicand_primary` | 22/27 | 81.5% | 5 | Upstream scalar-query wrapping |
+| T2-02 | `exitRelational_modifier_in_item` | 25/28 | 89.3% | 3 | Non-map child guard |
+| T2-03 | `exitValue_expression_primary` | 64/66 | 97.0% | 2 | Tier 3; numeric-key / map guards |
+| T2-04 | `exitOrdered_aggregate_call` | 27/29 | 93.1% | 2 | Tier 3; missing mandatory child |
+| T2-05 | `exitValue_expression` | 52/55 | 94.5% | 3 | Child type / cardinality guards |
+| T2-06 | `exitSelect_item` | 58/62 | 93.5% | 4 | Upstream scalar-query wrapping |
+| T2-07 | `exitConflict_target` | 12/15 | 80% | 3 | Removed child type marker |
+| T2-09 | `exitSql_statement` | 18/21 | 85.7% | 3 | Invalid child cardinality |
+| T2-10 | `exitSet_operation_member` | 24/27 | 88.9% | 3 | Missing / unexpected collector shape |
+| T2-12 | `exitUnpivot_clause` | 36/38 | 94.7% | 2 | Tier 3; alias-only / non-map guards |
 
-| `exit*` method | Grammar rule / path | Status |
-|----------------|---------------------|--------|
-| `exitPivot_in_any` | `pivot_in_any` | **Covered** — `pivotInAnyAstShapeTest`, `pivotInAnyOrderBy*` in `SqlEventWalkerPivotUnpivotTests`. |
-| `exitPivot_in_subquery` | `pivot_in_subquery` | **Covered** — `pivotInSubqueryAstShapeTest`. |
+Already Tier 3 before this work, unchanged and outside the remaining scope:
 
-### Tier 1.5–1.10 — exemplar tests (Aug 2026 JaCoCo refresh)
+| Original ID | Method | Lines (cov/total) | % | Missed |
+|---|---|---|---|---:|
+| T2-08 | `exitTable_argument_literal` | 13/15 | 86.7% | 2 |
+| T2-11 | `exitJinja_function_call` | 31/33 | 93.9% | 2 |
 
-| `exit*` method | Test | Notes |
-|----------------|------|--------|
-| `exitTable_argument_boolean` | `inferSchemaIgnoreCaseFalseTableArgumentBooleanT1_5Test` | **COMPLETE** — `ignore_case=FALSE` scalar |
-| `exitInfer_schema_files_argument` | `inferSchemaFilesArgumentT1_6Test` | AST clean |
-| `exitValidate_table_function` | `validateTableFunctionT1_7Test` | AST clean |
-| `exitRow_value_predicand_list` | `groupByRowValuePredicandListT1_8Test` | **COMPLETE** — Tier 3: 1 missed line |
-| ~~`exitOther_trim_operands`~~ | — | **Removed** — no path from `sql()`; grammar alt deleted |
-| `exitOrdinary_grouping_set_list` | `rollupOrdinaryGroupingSetListT1_10Test` | **COMPLETE** — plus `SqlEventWalkerGroupByGroupingSetsTests` |
-| `exitEmpty_grouping_set` | `emptyGroupingSetT1_11Test` | **COMPLETE** — `GROUP BY ()` → `groupby={set={}}` |
+### Focused witnesses
 
-**Tier 1 open:** none.
+Each new method contains one input, all six complete extractor goldens,
+zero syntax errors and an exact diagnostic list (including positions and
+metadata where present). Existing tests and golden values were preserved.
 
-### Tier 2.8 exemplar — UNPIVOT `relational_modifier_in_item`
+| Test | Reached path |
+|------|--------------|
+| [unaryPlusPredicandEndpointEntry11Test](../../src/test/java/sql/walker/SqlEventWalkerNonSqlEndpointParserTests.java#L3071) | T2-01 unary-plus identity at the PREDICAND endpoint, with arithmetic and a function argument |
+| [qualifiedVariableJsonSuffixEntry11Test](../../src/test/java/sql/walker/SqlEventWalkerBareValueExpressionTests.java#L673) | T2-03 column JSON suffix and non-function map collection, using a qualified column variable |
+| [orderedAggregateEmptyArgumentsCompatibilityEntry11Test](../../src/test/java/sql/walker/SqlEventWalkerWithinGroupOrderedAggregateTests.java#L634) | T2-04 empty argument list with mandatory WITHIN GROUP |
+| [unpivotQualifiedColumnVariableEntry11Test](../../src/test/java/sql/walker/SqlEventWalkerPivotUnpivotTests.java#L6951) | T2-02 qualified-variable token fallback; T2-12 first-item recognition by table reference |
+| [unpivotLambdaReferenceCollectorEntry11Test](../../src/test/java/sql/walker/SqlEventWalkerPivotUnpivotTests.java#L6987) | T2-02 raw lambda-reference map instead of the usual column wrapper |
 
-| `exit*` method | Grammar rule / path | Status |
-|----------------|---------------------|--------|
-| `exitRelational_modifier_in_item` | UNPIVOT `IN (...)` column items | **Exemplar** — tests in place; JaCoCo **6** missed lines (Aug 2026) |
-| `exitRelational_modifier_alias` | Optional `AS` / label on IN item | **COMPLETE** — 0 missed (T3.24) |
+The empty ordered-aggregate and nested lambda/UNPIVOT cases characterize
+existing parser/collector compatibility, not native database execution.
+The lambda witness keeps an ordinary column first in the IN list; it does
+not assert support for a lambda-only first item. The qualified JSON case
+preserves the current numeric AST wrapper rather than changing output shape.
 
-## Tier 2 — Substantial gaps (JaCoCo Aug 2026)
+### Source-backed residual dispositions
 
-Methods with **≥3 missed lines** or **<85%** line coverage (18 total on checklist below; **18** across all `exit*`).
+These are narrow valid-input reachability decisions, not assertions that
+error recovery can never produce incomplete collectors. Defensive guards
+and legacy fallbacks remain unchanged; no fabricated maps, coverage
+exclusions or production deletions were used to raise percentages.
 
+The shared collector invariant is established by
+[enterEveryRule / exitEveryRule](../../src/main/java/sql/walker/SqlParseEventWalker.java#L1884)
+and [addToParent](../../src/main/java/astwalkers/AbstractASTWalkerHelper.java#L689):
+nonterminal children occupy numeric slots; terminals such as semicolons
+are not promoted as independent children. The generated base listener's
+`visitTerminal` is a no-op.
 
-| ID | `exit*` | Lines (cov/total) | % | Missed |
-|----|---------|-------------------|---|--------|
-| T2.4 | `exitJinja_arg` | 15/24 | 62% | 9 |
-| T2.5 | `exitJinja_function_call` | 25/34 | 74% | 9 |
-| T2.7 | `exitStatic_data_type_name` | 20/27 | 74% | 7 |
-| T2.1 | `exitTable_argument_literal` | 14/20 | 70% | 6 |
-| T2.8 | `exitRelational_modifier_in_item` | 24/30 | 80% | 6 |
-| T2.13 | `exitEveryRule` | 25/31 | 81% | 6 |
-| T2.9 | `exitWith_clause` | 14/19 | 74% | 5 |
-| T2.3 | `exitInfer_schema_argument` | 18/23 | 78% | 5 |
-| T2.11 | `exitFlatten_argument` | 15/19 | 79% | 4 |
-| T2.19 | `exitConflict_target` | 12/15 | 80% | 3 |
-| T2.16 | `exitDrop_options` | 13/16 | 81% | 3 |
-| T2.17 | `exitAlter_options` | 13/16 | 81% | 3 |
-| T2.15 | `exitSql_statement` | 21/24 | 88% | 3 |
-| T2.20 | `exitSet_operation_member` | 22/25 | 88% | 3 |
-| T2.10 | `exitUnpivot_clause` | 36/39 | 92% | 3 |
-| T2.24 | `exitAssignment_expression_list` | 5/7 | 71% | 2 |
-| T2.18 | `exitInsert_preamble` | 10/12 | 83% | 2 |
+| Target | Remaining missed lines in `SqlParseEventWalker.java` | Producer / grammar proof |
+|--------|-----------------------------------------------------|--------------------------|
+| T2-01 | 9110–9113, 9115 | [exitPredicand_subquery](../../src/main/java/sql/walker/SqlParseEventWalker.java#L11148) wraps query-backed references in `lookup` before promotion. [isQueryBackedSelectItemReference](../../src/main/java/sql/symboltree/SqlParseSymbolTreeHelper.java#L11032) explicitly includes `select`. Other [predicand alternatives](../../src/main/antlr4/sql/SQLSelectParser.g4#L1216) produce their own expression wrappers, not a bare `select`. Existing scalar SELECT/WHERE witnesses in [SubqueryExitT2_6Tests](../../src/test/java/sql/walker/SqlEventWalkerSubqueryExitT2_6Tests.java#L29) retain the lookup shapes. |
+| T2-02 | 8140–8142 | [column_reference](../../src/main/antlr4/sql/SQLSelectParser.g4#L1199) is mandatory. [exitColumn_reference](../../src/main/java/sql/walker/SqlParseEventWalker.java#L8828) emits a column map, or [collectLambdaReference](../../src/main/java/sql/walker/SqlParseEventWalker.java#L8981) emits a raw lambda map; neither emits a scalar. The raw-map alternative is now tested, not waived. |
+| T2-03 | 9151, 9207 | [Primary/suffix grammar](../../src/main/antlr4/sql/SQLSelectParser.g4#L1228), numeric collector promotion and [suffix producers](../../src/main/java/sql/walker/SqlParseEventWalker.java#L9213) leave only numeric suffix keys after the rule marker is removed. Core producers emit maps, including [literal normalization](../../src/main/java/sql/walker/SqlParseEventWalker.java#L12713), [NULL](../../src/main/java/sql/walker/SqlParseEventWalker.java#L12829), columns, substitutions and composite expressions; suffix chaining preserves or wraps those maps. The catch and primitive fallback are defensive. |
+| T2-04 | 9877–9878 | [ordered_aggregate_call](../../src/main/antlr4/sql/SQLSelectParser.g4#L1666) requires WITHIN GROUP, whose [exit producer](../../src/main/java/sql/walker/SqlParseEventWalker.java#L9893) always adds a map. Child 2 therefore exists with or without arguments; both valid shapes are covered. |
+| T2-05 | 12427, 12455, 12482 | [value_expression](../../src/main/antlr4/sql/SQLSelectParser.g4#L1687) has exactly one expression child; [row expressions](../../src/main/antlr4/sql/SQLSelectParser.g4#L1985) also promote map-valued primaries. Literal/NULL/substitution/composite normalization and [single-child promotion](../../src/main/java/astwalkers/AbstractASTWalkerHelper.java#L557) preserve the map shape. The residuals guard non-map or non-singleton collectors, **not** the nested substitution-name branch, which is covered. |
+| T2-06 | 4655–4658 | The [select_item grammar](../../src/main/antlr4/sql/SQLSelectParser.g4#L779) supplies a value expression or all-columns item. Scalar queries pass through the same eager lookup producer as T2-01; adding an output alias cannot restore a top-level `select`. Existing aliased scalar witnesses cover this output contract. |
+| T2-07 | 3837–3839 | [conflict_target](../../src/main/antlr4/sql/SQLSelectParser.g4#L575) only accepts a column-reference list. [exitColumn_reference_list](../../src/main/java/sql/walker/SqlParseEventWalker.java#L8820) unconditionally removes its rule-type marker before promotion, so typed-child flattening cannot fire. Existing ON CONFLICT tests in [DmlUpdateInsertDeleteTruncateTests](../../src/test/java/sql/walker/SqlEventWalkerDmlUpdateInsertDeleteTruncateTests.java#L4340) exercise the real shape. |
+| T2-09 | 2061–2062, 2064 | [sql_statement](../../src/main/antlr4/sql/SQLSelectParser.g4#L152) has one statement child and an optional terminal semicolon. Numeric promotion and no-op terminal visitation leave exactly that one non-null child. Existing [mixedScriptStatementTypesTest](../../src/test/java/sql/walker/SqlEventWalkerScriptsAndDDLTests.java#L124) exercises all statement kinds with semicolons. |
+| T2-10 | 4404, 4438–4439 | [set_operation_member](../../src/main/antlr4/sql/SQLSelectParser.g4#L721) has one source and optionally an alias. Entry creates its collector; after removing the source, only the empty or single alias-map shapes are possible. Both return before the fallback. Existing [subquerySetOpMemberT2_6Test](../../src/test/java/sql/walker/SqlEventWalkerSubqueryExitT2_6Tests.java#L101) exercises the aliased shape. The null guard is retained. |
+| T2-12 | 8014, 8020 | [UNPIVOT grammar](../../src/main/antlr4/sql/SQLSelectParser.g4#L901) supplies map-valued name/value columns, optional null policy and an IN-list map. Named operands have `name`; qualified variables have `table_ref` (now tested). The raw lambda map has neither, and optional IN labels use `label`, not an alias-only operand. No valid producer supplies an alias-only first item or a scalar clause child. The non-map fallback only appends to the unused local `nameSlots` list. |
 
-**Reclassified from Tier 2 checklist to Tier 3** (1–2 missed, ≥85%): T2.2 `exitInsert_target_table_primary`, T2.6 `exitSubquery` (dead branch removed; 2/2 lines), T2.12 `exitQuantified_comparison_predicate`, T2.14 `exitScript`, T2.21 `exitGenerator_argument`, T2.22 `exitJinja_name`, T2.23 `exitOrdinary_grouping_set`, T2.25 `exitRow_value_expression`.
+### Validation and provenance
 
-**Not on numbered checklist (Tier 3):** `exitGroupby_clause`, `exitGroupby_distinct_body` (GROUP BY clause exits; 1 missed line each).
+- T023 full default baseline: **4,306 reported, 4,244 passed, 62 skipped,
+  zero failures/errors**, completed 2026-11-19 09:18:53 -05:00.
+- Focused Maven executions with `-Pisolated-build -Djacoco.append=true`,
+  each using `test jacoco:report`: three hosts **249 passed** at 09:54:14;
+  corrected suffix host plus endpoint host **166 passed** at 09:57:36.
+  Both had zero failures, errors or skips.
+- The final four-class cohort comprises **393 distinct current tests**:
+  BareValueExpression 22, WithinGroupOrderedAggregate 22, PivotUnpivot 205,
+  NonSqlEndpointParser 144. The invocations overlap; 415 is not a unique-test
+  total. The initial bare-value witness was replaced after measuring its
+  actual path, rather than counting a successful parse as proof of coverage.
+- JaCoCo analyzed **544 classes**. Agent arguments explicitly used
+  `append=true`; the saved full-run execution remains an exact byte prefix
+  of the updated execution file, and the walker class SHA-256 is unchanged.
+  No production, grammar or lexer changes were made.
+- [Current JaCoCo XML](../../target-maven/site/jacoco/jacoco.xml) is the
+  baseline-plus-focused report. This closes only the approved Entry 11
+  coverage package, not the later release-tests/corpus/JAR certification.
 
 ## How to refresh
 
+From the repository root, render matching existing execution data without
+executing tests again:
+
 ```bash
-cd parse && mvn verify
-# Report: parse/target/site/jacoco/jacoco.xml
+mvn -f parse/pom.xml -Pisolated-build jacoco:report
+# Report: parse/target-maven/site/jacoco/jacoco.xml
 ```
 
-Re-run the exit-method vs JaCoCo comparison (same approach as Aug 2026 gap pass) after adding tests; update this file when Tier 1 list shrinks.
+After test changes, execute the relevant tests before regenerating the report.
+Update the measurement date, evidence and counters here, and release decisions
+in the master workplan; do not append updates to the frozen Slice D record.
 
 ## Related docs
 
 - [relational-modifier-lineage-consolidation-migration.md](relational-modifier-lineage-consolidation-migration.md) — PIVOT/UNPIVOT convert-egress lineage migration (M0–M5).
 - [sql_walker_astwalkers_gap_report.md](sql_walker_astwalkers_gap_report.md) — broader walker + helper method gaps (older snapshot).
-- [helper-dead-code-hygiene-workplan.md](../helper-dead-code-hygiene-workplan.md) — caller audit vs JaCoCo policy.
+- [sql-grammar-5.1.4-workplan.md](../sql-grammar-5.1.4-workplan.md) Entry **12** — caller audit vs JaCoCo policy.
 
-## Relational-modifier lineage — operand classification
-
-**Invariant:** *operand classification ≠ skip lineage.* When convert egress classifies a column ref as `RESOLVED_PIVOT_OPERAND`, `RESOLVED_UNPIVOT_IN_SOURCE`, or derived UNPIVOT VALUE/FOR, that classification selects **how** to materialize (`applyConvertEgress*`, `materializeInterface*DependencyLineage`, derivation buckets)—not whether to skip interface/clause lineage.
-
-Single owner paths (post-M5):
-
-- **Interface loop:** `classifyColumnRefAtConvertEgress` → early egress blocks materialize operands before the qualified `switch` drain.
-- **Clause archive:** `archiveClauseColumnRefAtConvertEgress` handles operands on `clauseEgressResult` before unqualified `switch`.
-- **Remaining unresolved drain:** pivot/unpivot operands via `applyConvertEgress*` then `continue` (no duplicate `materializePivotOperandColumnAtConvertEgress` in `applyUnqualifiedScopeResolutionResult`).
-
-See [migration plan — design invariant](relational-modifier-lineage-consolidation-migration.md#design-invariant-target-end-state).

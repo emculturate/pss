@@ -2,7 +2,8 @@
 
 This document is the authoritative mental model for how **table dictionaries** and **query dictionaries** collect column-reference token strings during SQL parse walking. Use it to guard refactors: changes that violate these rules are regressions unless this document is updated deliberately.
 
-Related implementation notes: [symbol-table-resolution-consolidation-worklist.md](symbol-table-resolution-consolidation-worklist.md) (Phase 5+ publish contract, global vs `def_queryN` snapshots).
+The global-versus-`def_queryN` publish contract is fully defined below; no
+repository-internal implementation worklist is required to consume it.
 
 ---
 
@@ -41,11 +42,17 @@ From **any clause** in the active query frame, when there is a clear visibility 
 
 The global table dictionary is intentionally **cross-scope**: `tab_a.pd1` tokens from the outer query, a scalar predicand, and a nested derived table may all appear under one `tab_a` entry.
 
+Unquoted physical-column keys merge case-insensitively across those scopes while
+preserving the spelling of the first collected key. Their occurrence-token
+lists are deduplicated after the keys are unified. Double-quoted identifiers
+remain case-sensitive and therefore retain distinct keys when their spelling
+differs.
+
 ### What it is not
 
 - Not keyed by query output column names.
 - Not used for query-alias / subquery interface columns (those are query-backed).
-- **Not keyed by WITH CTE names, subquery aliases, or local FROM aliases** in the **global** dictionary under 5.1.3 — those row sources are registered on the enclosing scope’s **`table_alias`** map and in nested **`def_queryN`** scopes. See [global-table-dictionary-cte-alias-policy.md](global-table-dictionary-cte-alias-policy.md).
+- **Not keyed by WITH CTE names, subquery aliases, or local FROM aliases** in the **global** dictionary under 5.1.4 — those row sources are registered on the enclosing scope’s **`table_alias`** map and in nested **`def_queryN`** scopes. See [global-table-dictionary-cte-alias-policy.md](global-table-dictionary-cte-alias-policy.md).
 - PIVOT/UNPIVOT **derived** columns that are not physical table columns belong in relational-modifier derived-column metadata, not invented as physical table keys without a real backing table column. See [relational-modifier-resolution-policy.md](relational-modifier-resolution-policy.md) for walk vs convert ownership and two-tier binding.
 
 ---
@@ -61,6 +68,16 @@ Each `queryN` / `def_queryN.query_dictionary` is **locked to that query only**. 
 ### Membership rule (keys)
 
 Only names that appear in the query's **projected interface** (select list, INSERT column list, VALUES row shape, UPDATE projection, etc.) may be keys.
+
+**Opaque QUERY substitution exception:** a QUERY substitution used as a
+FROM/JOIN or CTE row source receives a synthetic `def_queryN` because its bound
+query AST is unavailable. Its `query_dictionary` keys are the named columns
+that an enclosing scope requires the eventual query snippet to export, and the
+values are the external reference tokens that established each requirement.
+The synthetic `interface` has the same keys with empty dependency lists,
+signifying unknown internal lineage. These scopes contain no physical
+`table_dictionary`. Wildcard `*` is not a named requirement and is excluded
+from both synthetic buckets.
 
 **Exception — relational modifiers:** PIVOT/UNPIVOT can synthesize **derived columns** tracked in local `derived_columns` / hint metadata. Resolution policy: [relational-modifier-resolution-policy.md](relational-modifier-resolution-policy.md). Those generated names must **not** widen the pure query dictionary unless they are also genuine interface outputs. Keep derived-column lineage separate so the query dictionary stays a clean record of declared outputs.
 
@@ -186,6 +203,7 @@ Physical table sources (`ic.pd7`) should follow the **same routing shape**: mate
 |-------|------|------|
 | **1 — Origins** | `exitSelect_item` (and statement-specific seeds) | Every interface output name receives its **output-name / alias** token (`ctx.getStop()`). Source expressions (`ic.pd7`, `sub.col`) are **not** copied here. |
 | **2 — External usage** | Scope exit, after interface resolution | Qualified refs on query aliases in **parent** scopes merge into the **source** query's dictionary via interface loop + `materializeResolvedQualifiedQuerySourceReference`. |
+| **Opaque requirement** | Scope exit for a QUERY substitution source | Eligible external refs create matching synthetic `query_dictionary` and empty-dependency `interface` keys; ambiguous refs and `*` are excluded. |
 | **Lineage (parallel track)** | Resolution / materialization | Physical refs → table dictionary; query-backed refs → source query dictionary; correlated refs → outer scope. **Not** local query dictionary. |
 | **GROUP BY / ORDER BY output proof** | Archived clause probe | Unqualified (or proved output) refs in `grouped_by` / `ordered_by` may merge onto local interface keys when the ref is the output column, not a physical source alias. |
 

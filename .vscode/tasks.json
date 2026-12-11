@@ -20,6 +20,12 @@
         "-DskipTests",
         "test-compile"
       ],
+      "options": {
+        "env": {
+          "JAVA_HOME": "/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home",
+          "PATH": "/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home/bin:${env:PATH}"
+        }
+      },
       "problemMatcher": [],
       "presentation": {
         "reveal": "never",
@@ -50,11 +56,42 @@
       "args": [
         "-f",
         "parse/pom.xml",
+        "-Pisolated-build",
         "test"
       ],
       "group": {
         "kind": "test",
         "isDefault": true
+      },
+      "options": {
+        "env": {
+          "JAVA_HOME": "/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home",
+          "PATH": "/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home/bin:${env:PATH}"
+        }
+      },
+      "problemMatcher": [],
+      "presentation": {
+        "reveal": "always",
+        "panel": "dedicated",
+        "clear": true
+      }
+    },
+    {
+      "label": "Run Release Tests (Maven)",
+      "type": "shell",
+      "command": "mvn",
+      "args": [
+        "-f",
+        "parse/pom.xml",
+        "-Pisolated-build,release-tests",
+        "test"
+      ],
+      "group": "test",
+      "options": {
+        "env": {
+          "JAVA_HOME": "/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home",
+          "PATH": "/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home/bin:${env:PATH}"
+        }
       },
       "problemMatcher": [],
       "presentation": {
@@ -70,10 +107,17 @@
       "args": [
         "-f",
         "parse/pom.xml",
+        "-Pisolated-build",
         "-Dpss.walker.test.verbose=true",
         "test"
       ],
       "group": "test",
+      "options": {
+        "env": {
+          "JAVA_HOME": "/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home",
+          "PATH": "/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home/bin:${env:PATH}"
+        }
+      },
       "problemMatcher": [],
       "presentation": {
         "reveal": "always",
@@ -88,11 +132,18 @@
       "args": [
         "-f",
         "parse/pom.xml",
+        "-Pisolated-build",
         "-Dpss.walker.test.verbose=true",
         "-Dtest=${input:mavenTestSelector}",
         "test"
       ],
       "group": "test",
+      "options": {
+        "env": {
+          "JAVA_HOME": "/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home",
+          "PATH": "/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home/bin:${env:PATH}"
+        }
+      },
       "problemMatcher": [],
       "presentation": {
         "reveal": "always",
@@ -101,16 +152,22 @@
       }
     },
     {
-      "label": "Clean Package (Force ANTLR)",
+      "label": "Build Local Release JARs",
+      "detail": "Pause java.autobuild.enabled before running; restore its prior value afterward, even on failure. Builds parser and docs into target/. Does not publish.",
       "type": "shell",
       "command": "mvn",
       "args": [
-        "-f",
-        "parse/pom.xml",
+        "-Prelease-tests",
         "clean",
-        "package"
+        "verify"
       ],
       "group": "build",
+      "options": {
+        "env": {
+          "JAVA_HOME": "/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home",
+          "PATH": "/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home/bin:${env:PATH}"
+        }
+      },
       "problemMatcher": [],
       "presentation": {
         "reveal": "always",

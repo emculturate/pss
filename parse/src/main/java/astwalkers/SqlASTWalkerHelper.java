@@ -3,6 +3,7 @@ package astwalkers;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -57,6 +58,8 @@ public final class SqlASTWalkerHelper extends AbstractASTWalkerHelper {
 	}
 		public static final String DIAG_SQL_QUALIFIED_COLUMN_NOT_FOUND_IN_TABLE = "SQL_QUALIFIED_COLUMN_NOT_FOUND_IN_TABLE";
 		public static final String DIAG_SQL_QUALIFIED_COLUMN_NOT_FOUND_IN_QUERY_ALIAS = "SQL_QUALIFIED_COLUMN_NOT_FOUND_IN_QUERY_ALIAS";
+		public static final String DIAG_SQL_QUALIFIED_COLUMN_VARIABLE_REQUIRES_BINDING = "SQL_QUALIFIED_COLUMN_VARIABLE_REQUIRES_BINDING";
+		public static final String DIAG_SQL_JOIN_EXTENSION_REQUIRED = "SQL_JOIN_EXTENSION_REQUIRED";
 		public static final String DIAG_SQL_AMBIGUOUS_COLUMN_REFERENCE = "SQL_AMBIGUOUS_COLUMN_REFERENCE";
 		public static final String DIAG_SQL_AMBIGUOUS_DERIVED_COLUMN_REFERENCE =
 				"SQL_AMBIGUOUS_DERIVED_COLUMN_REFERENCE";
@@ -69,6 +72,7 @@ public final class SqlASTWalkerHelper extends AbstractASTWalkerHelper {
 		public static final String DIAG_SQL_SET_OPERATION_INTERFACE_COLUMN_COUNT_MISMATCH = "SQL_SET_OPERATION_INTERFACE_COLUMN_COUNT_MISMATCH";
 		public static final String DIAG_SQL_INSERT_TARGET_SOURCE_COLUMN_COUNT_MISMATCH = "SQL_INSERT_TARGET_SOURCE_COLUMN_COUNT_MISMATCH";
 		public static final String DIAG_SQL_INTO_ONLY_ALLOWED_ON_FIRST_SET_MEMBER = "SQL_INTO_ONLY_ALLOWED_ON_FIRST_SET_MEMBER";
+		public static final String DIAG_SQL_INVALID_DATETIME_PART = "SQL_INVALID_DATETIME_PART";
 		public static final String DIAG_SQL_PIVOT_IN_IDENTIFIER_REFERENCE = "SQL_PIVOT_IN_IDENTIFIER_REFERENCE";
 		public static final String DIAG_SQL_PIVOT_IN_IDENTIFIER_UNRESOLVED = "SQL_PIVOT_IN_IDENTIFIER_UNRESOLVED";
 		public static final String DIAG_SQL_RELATIONAL_MODIFIER_QUALIFIED_OPERAND_REDUNDANT =
@@ -97,6 +101,12 @@ public final class SqlASTWalkerHelper extends AbstractASTWalkerHelper {
 				"SQL_STATEMENT_POSTGRES_DIALECT_GRAMMAR";
 		public static final String DIAG_SQL_STATEMENT_MIXED_DIALECT_GRAMMAR =
 				"SQL_STATEMENT_MIXED_DIALECT_GRAMMAR";
+		public static final String DIAG_SQL_SUBSTITUTION_VARIABLE_TYPE_CONFLICT =
+				"SQL_SUBSTITUTION_VARIABLE_TYPE_CONFLICT";
+		public static final String DIAG_SQL_VALUES_CELL_VARIABLE_UNSUPPORTED =
+				"SQL_VALUES_CELL_VARIABLE_UNSUPPORTED";
+		public static final String DIAG_SQL_QUERY_VARIABLE_PRESUMED_OUTPUT_COLUMNS =
+				"SQL_QUERY_VARIABLE_PRESUMED_OUTPUT_COLUMNS";
 		public static final String TEMP_SET_OPERATION_INTERFACE_SUMMARY_MAP_KEY = "_tmp_set_operation_interface_summary_map";
 		public static final String TEMP_QUERY_SET_OPERATION_SUMMARY_KEYS_MAP_KEY = "_tmp_query_set_operation_summary_keys_map";
 		public static final String TEMP_SET_OPERATION_OPERATOR_ANCHOR_LINE_KEY = "_tmp_set_operation_operator_anchor_line";
@@ -146,6 +156,10 @@ public final class SqlASTWalkerHelper extends AbstractASTWalkerHelper {
 	 * Collect Substitution Variable List
 	 */
 	public HashMap<String, Object> substitutionsMap;
+	private final IdentityHashMap<Map<String, Object>, Token> substitutionOccurrenceTokens =
+			new IdentityHashMap<Map<String, Object>, Token>();
+	private final IdentityHashMap<Map<String, Object>, HashSet<String>> tupleSubstitutionSourceRefsByScope =
+			new IdentityHashMap<Map<String, Object>, HashSet<String>>();
 
 	/**
 	 * Accumulates qualified unresolved entries (with locations) across nested scopes
@@ -251,9 +265,15 @@ public final class SqlASTWalkerHelper extends AbstractASTWalkerHelper {
 		 registerDiagnostic(DIAG_SQL_QUALIFIED_COLUMN_NOT_FOUND_IN_TABLE,
 				 "QUALIFIED_COLUMN_NOT_FOUND_IN_TABLE",
 				 "Source Table not found for Column '%s' at (l:%s c:%s). No alias or table called '%s'.");
+		 registerDiagnostic(DIAG_SQL_JOIN_EXTENSION_REQUIRED,
+				 "JOIN_EXTENSION_REQUIRED",
+				 "Join extension variable '%s' at (l:%s c:%s) is not optional: %s table/column reference(s) not defined in the query (%s) must be satisfied by the substituted join extension snippet.");
 		 registerDiagnostic(DIAG_SQL_QUALIFIED_COLUMN_NOT_FOUND_IN_QUERY_ALIAS,
 				 "QUALIFIED_COLUMN_NOT_FOUND_IN_QUERY_ALIAS",
 				 "Qualified column '%s' at (l:%s c:%s) was not found in output interface of query alias '%s'.");
+		 registerDiagnostic(DIAG_SQL_QUALIFIED_COLUMN_VARIABLE_REQUIRES_BINDING,
+				 "QUALIFIED_COLUMN_VARIABLE_REQUIRES_BINDING",
+				 "Column variable '%s' at (l:%s c:%s) must be explicitly bound to a column exported by query alias '%s'; this binding has not been validated.");
 		 registerDiagnostic(
 				 DIAG_SQL_AMBIGUOUS_COLUMN_REFERENCE,
 				 "AMBIGUOUS_COLUMN_REFERENCE",
@@ -286,6 +306,14 @@ public final class SqlASTWalkerHelper extends AbstractASTWalkerHelper {
 				 DIAG_SQL_INTO_ONLY_ALLOWED_ON_FIRST_SET_MEMBER,
 				 "INTO_ONLY_ALLOWED_ON_FIRST_SET_MEMBER",
 				 "%s member %s contains INTO. INTO is allowed only in the first SELECT of a set operation.");
+		 registerDiagnostic(
+				 DIAG_SQL_INVALID_DATETIME_PART,
+				 "INVALID_DATETIME_PART",
+				 "Invalid date/time part %s for %s at (l:%s c:%s).");
+		 registerDiagnostic(
+				 DIAG_SQL_VALUES_CELL_VARIABLE_UNSUPPORTED,
+				 "VALUES_CELL_VARIABLE_UNSUPPORTED",
+				 "Substitution variable '%s' at (l:%s c:%s) is not supported in a VALUES matrix cell; literal substitution variables are not implemented.");
 		 registerDiagnostic(
 				 DIAG_SQL_PIVOT_IN_IDENTIFIER_REFERENCE,
 				 "PIVOT_IN_IDENTIFIER_REFERENCE",
@@ -350,6 +378,14 @@ public final class SqlASTWalkerHelper extends AbstractASTWalkerHelper {
 				 DIAG_SQL_STATEMENT_POSTGRES_DIALECT_GRAMMAR,
 				 "STATEMENT_POSTGRES_DIALECT_GRAMMAR",
 				 "%s at (l:%s c:%s) is recognized as PostgreSQL-specific grammar.");
+		 registerDiagnostic(
+				 DIAG_SQL_SUBSTITUTION_VARIABLE_TYPE_CONFLICT,
+				 "SUBSTITUTION_VARIABLE_TYPE_CONFLICT",
+				 "First occurrence of %s registered as %s. Conflicting variable of type %s found at (l:%s c:%s).");
+		 registerDiagnostic(
+				 DIAG_SQL_QUERY_VARIABLE_PRESUMED_OUTPUT_COLUMNS,
+				 "QUERY_VARIABLE_PRESUMED_OUTPUT_COLUMNS",
+				 "Columns presumed output of Query Variable %s include: %s");
 	 }
 
 	@SuppressWarnings("unchecked")
@@ -388,6 +424,8 @@ public final class SqlASTWalkerHelper extends AbstractASTWalkerHelper {
 		getWalkerTableDictionary().clear();
 		queryColumnDictionaryMap.clear();
 		substitutionsMap.clear();
+		substitutionOccurrenceTokens.clear();
+		tupleSubstitutionSourceRefsByScope.clear();
 		globalQualifiedUnresolvedLocations.clear();
 		emittedQualifiedSourceNotFoundKeys.clear();
 	}
@@ -481,7 +519,7 @@ public final class SqlASTWalkerHelper extends AbstractASTWalkerHelper {
 				HashMap<String, Object> newColumns = new HashMap<String, Object>();
 				for (Map.Entry<?, ?> columnEntry : incomingColumns.entrySet()) {
 					if (columnEntry.getKey() instanceof String columnName) {
-						newColumns.put(columnName, columnEntry.getValue());
+						mergeColumnEntry(newColumns, columnName, columnEntry.getValue());
 					}
 				}
 				globalTableDictionary.put(normalizedTableRef, newColumns);
@@ -493,19 +531,7 @@ public final class SqlASTWalkerHelper extends AbstractASTWalkerHelper {
 				if (!(columnEntry.getKey() instanceof String columnName)) {
 					continue;
 				}
-
-				Object incomingRefs = columnEntry.getValue();
-				Object existingRefs = existingColumns.get(columnName);
-				if (existingRefs == null) {
-					existingColumns.put(columnName, incomingRefs);
-				} else if (existingRefs instanceof ArrayList<?> existingRefList
-						&& incomingRefs instanceof ArrayList<?> incomingRefList) {
-					for (Object incomingRef : incomingRefList) {
-						if (!((ArrayList<Object>) existingRefList).contains(incomingRef)) {
-							((ArrayList<Object>) existingRefList).add(incomingRef);
-						}
-					}
-				}
+				mergeColumnEntry(existingColumns, columnName, columnEntry.getValue());
 			}
 		}
 	}
@@ -702,6 +728,13 @@ public final class SqlASTWalkerHelper extends AbstractASTWalkerHelper {
 		bumpSymbolTableStackGeneration();
 	}
 
+	/**
+	 * Restores the parent and shallowly merges the frame, except for table aliases.
+	 * Callers must detach and merge accumulation buckets such as unresolved columns
+	 * when both frames can contain eligible references; raw {@code putAll} replaces
+	 * the parent bucket. Filter child-scope references before merging and preserve
+	 * all distinct occurrence tokens and their payloads.
+	 */
 	@SuppressWarnings("unchecked")
 	public void popSymbolTablePutAll(HashMap<String, Object> symbols) {
 		symbolTable = (HashMap<String, Object>) popStack("symbolTable");
@@ -2986,11 +3019,73 @@ public final class SqlASTWalkerHelper extends AbstractASTWalkerHelper {
 		if (subMap.containsKey(getASTWALKER_SUBSTITUTION_KEY())) {
 			Map<String, Object> hold = (Map<String, Object>) subMap.get(getASTWALKER_SUBSTITUTION_KEY());
 			if (!hold.containsKey(getASTWALKER_TYPE_KEY())) {
-				hold.put(getASTWALKER_TYPE_KEY(), type);
-				substitutionsMap.put((String) hold.get("name"), type);
+				registerSubstitutionVariable(hold, type);
 			}
 		}
 		return subMap;
+	}
+
+	public void rememberSubstitutionOccurrence(Map<String, Object> substitution, Token token) {
+		if (substitution != null && token != null) {
+			substitutionOccurrenceTokens.put(substitution, token);
+		}
+	}
+
+	public Token getSubstitutionOccurrenceToken(Map<String, Object> substitution) {
+		return substitution == null ? null : substitutionOccurrenceTokens.get(substitution);
+	}
+
+	public void registerSubstitutionVariable(Map<String, Object> substitution, String type) {
+		if (substitution == null || type == null) {
+			return;
+		}
+		substitution.put(getASTWALKER_TYPE_KEY(), type);
+		Object nameObject = substitution.get(MUMBLE_NAME_KEY);
+		if (!(nameObject instanceof String name)) {
+			return;
+		}
+		if (MUMBLE_TUPLE_KEY.equals(type)) {
+			HashSet<String> references = tupleSubstitutionSourceRefsByScope.computeIfAbsent(
+					symbolTable,
+					scope -> new HashSet<String>());
+			references.add(normalizeTableReference(name));
+		}
+		Object originalType = substitutionsMap.get(name);
+		if (originalType == null) {
+			substitutionsMap.put(name, type);
+			return;
+		}
+		if (originalType.equals(type)) {
+			return;
+		}
+		Token token = substitutionOccurrenceTokens.get(substitution);
+		Integer line = token == null ? null : token.getLine();
+		Integer charPosition = token == null ? null : token.getCharPositionInLine();
+		String message = String.format(
+				getDiagnosticMessage(DIAG_SQL_SUBSTITUTION_VARIABLE_TYPE_CONFLICT),
+				name,
+				originalType,
+				type,
+				line,
+				charPosition);
+		addWalkerDiagnostic(
+				errorhandling.ParseDiagnostic.Severity.SEVERE_WARNING,
+				getDiagnosticCode(DIAG_SQL_SUBSTITUTION_VARIABLE_TYPE_CONFLICT),
+				message,
+				line,
+				charPosition,
+				getClass().getSimpleName(),
+				null,
+				name,
+				true,
+				"ast-walk",
+				null,
+				null);
+	}
+
+	public HashSet<String> detachTupleSubstitutionSourceRefsForCurrentScope() {
+		HashSet<String> references = tupleSubstitutionSourceRefsByScope.remove(symbolTable);
+		return references == null ? new HashSet<String>() : references;
 	}
 
 	/*
@@ -3083,12 +3178,25 @@ public final class SqlASTWalkerHelper extends AbstractASTWalkerHelper {
 		if (normalizedSourceRef.startsWith("def_")) {
 			normalizedSourceRef = normalizedSourceRef.substring("def_".length());
 		}
-		return normalizedSourceRef.startsWith(MUMBLE_QUERY_KEY)
-				|| normalizedSourceRef.startsWith(MUMBLE_UNION_KEY)
-				|| normalizedSourceRef.startsWith(MUMBLE_INTERSECT_KEY)
-				|| normalizedSourceRef.startsWith(MUMBLE_VALUES_KEY)
-				|| normalizedSourceRef.startsWith(MUMBLE_DELETE_KEY)
+		return isNumberedScopeReference(normalizedSourceRef, MUMBLE_QUERY_KEY)
+				|| isNumberedScopeReference(normalizedSourceRef, MUMBLE_UNION_KEY)
+				|| isNumberedScopeReference(normalizedSourceRef, MUMBLE_INTERSECT_KEY)
+				|| isNumberedScopeReference(normalizedSourceRef, MUMBLE_VALUES_KEY)
+				|| isNumberedScopeReference(normalizedSourceRef, MUMBLE_DELETE_KEY)
 				|| MUMBLE_VALUES_KEY.equals(normalizedSourceRef);
+	}
+
+	public boolean isNumberedScopeReference(String sourceRef, String prefix) {
+		if (sourceRef == null || !sourceRef.startsWith(prefix) || sourceRef.length() == prefix.length()) {
+			return false;
+		}
+		for (int i = prefix.length(); i < sourceRef.length(); i++) {
+			char character = sourceRef.charAt(i);
+			if (character < '0' || character > '9') {
+				return false;
+			}
+		}
+		return true;
 	}
 
 	public boolean isNonTableQuerySourceReference(String sourceRef) {

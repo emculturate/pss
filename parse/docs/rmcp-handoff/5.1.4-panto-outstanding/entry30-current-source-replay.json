@@ -1,0 +1,169 @@
+{
+  "sourceRevision": "64cdc5bfdba3cbb35f69981d44c7d4ee80faa18c",
+  "workingTreeIncludesEntry30Fix": true,
+  "parserJar": "parse/target-maven/pss-parse-5.1.4-1-fat.jar",
+  "parserJarSha256": "0402f3c511014f1598de36b07b610ea1763b0718cb851f0e5eb815384fc6e0e9",
+  "endpoint": "SQL",
+  "cases": [
+    {
+      "row": 138,
+      "name": "ALR/Applicant/transformation_query_applicants",
+      "fixture": "parse/docs/rmcp-handoff/5.1.4-panto-outstanding/sql/investigate-514-row-138.sql",
+      "ok": true,
+      "parsePartial": false,
+      "fatalErrorCount": 0,
+      "invalidDatetimePartCount": 0,
+      "quotedDdPhysicalArtifact": false,
+      "diagnostics": [
+        {
+          "severity": "WARNING",
+          "code": "STATEMENT_SNOWFLAKE_DIALECT_GRAMMAR",
+          "line": 18,
+          "charPositionInLine": 5,
+          "tokenText": null,
+          "message": "snowflake_datetime_diff_expression at (l:18 c:5) is recognized as Snowflake-specific grammar."
+        }
+      ]
+    },
+    {
+      "row": 193,
+      "name": "ALR/ApplicantStarters/transformation_query_applicationstarters",
+      "fixture": "parse/docs/rmcp-handoff/5.1.4-panto-outstanding/sql/investigate-514-row-193.sql",
+      "ok": true,
+      "parsePartial": false,
+      "fatalErrorCount": 0,
+      "invalidDatetimePartCount": 0,
+      "quotedDdPhysicalArtifact": false,
+      "diagnostics": [
+        {
+          "severity": "WARNING",
+          "code": "STATEMENT_SNOWFLAKE_DIALECT_GRAMMAR",
+          "line": 89,
+          "charPositionInLine": 73,
+          "tokenText": null,
+          "message": "snowflake_datetime_diff_expression at (l:89 c:73) is recognized as Snowflake-specific grammar."
+        }
+      ]
+    },
+    {
+      "row": 306,
+      "name": "ALR/Inquiry/transformation_query_inquiry",
+      "fixture": "parse/docs/rmcp-handoff/5.1.4-panto-outstanding/sql/investigate-514-row-306.sql",
+      "ok": true,
+      "parsePartial": false,
+      "fatalErrorCount": 0,
+      "invalidDatetimePartCount": 0,
+      "quotedDdPhysicalArtifact": false,
+      "diagnostics": [
+        {
+          "severity": "WARNING",
+          "code": "STATEMENT_SNOWFLAKE_DIALECT_GRAMMAR",
+          "line": 17,
+          "charPositionInLine": 35,
+          "tokenText": null,
+          "message": "snowflake_datetime_diff_expression at (l:17 c:35) is recognized as Snowflake-specific grammar."
+        }
+      ]
+    },
+    {
+      "row": 325,
+      "name": "ALR/Inquiry/transformation_query_inquiry",
+      "fixture": "parse/docs/rmcp-handoff/5.1.4-panto-outstanding/sql/investigate-514-row-325.sql",
+      "ok": true,
+      "parsePartial": false,
+      "fatalErrorCount": 0,
+      "invalidDatetimePartCount": 0,
+      "quotedDdPhysicalArtifact": false,
+      "diagnostics": [
+        {
+          "severity": "WARNING",
+          "code": "STATEMENT_SNOWFLAKE_DIALECT_GRAMMAR",
+          "line": 94,
+          "charPositionInLine": 177,
+          "tokenText": null,
+          "message": "snowflake_datetime_diff_expression at (l:94 c:177) is recognized as Snowflake-specific grammar."
+        }
+      ]
+    },
+    {
+      "row": 333,
+      "name": "ALR/Inquiry/transformation_query_inquiry",
+      "fixture": "parse/docs/rmcp-handoff/5.1.4-panto-outstanding/sql/investigate-514-row-333.sql",
+      "ok": true,
+      "parsePartial": false,
+      "fatalErrorCount": 0,
+      "invalidDatetimePartCount": 0,
+      "quotedDdPhysicalArtifact": false,
+      "diagnostics": [
+        {
+          "severity": "WARNING",
+          "code": "STATEMENT_SNOWFLAKE_DIALECT_GRAMMAR",
+          "line": 18,
+          "charPositionInLine": 177,
+          "tokenText": null,
+          "message": "snowflake_datetime_diff_expression at (l:18 c:177) is recognized as Snowflake-specific grammar."
+        }
+      ]
+    },
+    {
+      "row": 346,
+      "name": "ALR/MiscellaneousOne/transformation_query_inquirybms",
+      "fixture": "parse/docs/rmcp-handoff/5.1.4-panto-outstanding/sql/investigate-514-row-346.sql",
+      "ok": true,
+      "parsePartial": false,
+      "fatalErrorCount": 0,
+      "invalidDatetimePartCount": 0,
+      "quotedDdPhysicalArtifact": false,
+      "diagnostics": [
+        {
+          "severity": "WARNING",
+          "code": "STATEMENT_SNOWFLAKE_DIALECT_GRAMMAR",
+          "line": 20,
+          "charPositionInLine": 73,
+          "tokenText": null,
+          "message": "snowflake_datetime_diff_expression at (l:20 c:73) is recognized as Snowflake-specific grammar."
+        }
+      ]
+    },
+    {
+      "row": 347,
+      "name": "ALR/MiscellaneousOne/transformation_query_inquirybms",
+      "fixture": "parse/docs/rmcp-handoff/5.1.4-panto-outstanding/sql/investigate-514-row-347.sql",
+      "ok": true,
+      "parsePartial": false,
+      "fatalErrorCount": 0,
+      "invalidDatetimePartCount": 0,
+      "quotedDdPhysicalArtifact": false,
+      "diagnostics": [
+        {
+          "severity": "WARNING",
+          "code": "STATEMENT_SNOWFLAKE_DIALECT_GRAMMAR",
+          "line": 20,
+          "charPositionInLine": 73,
+          "tokenText": null,
+          "message": "snowflake_datetime_diff_expression at (l:20 c:73) is recognized as Snowflake-specific grammar."
+        }
+      ]
+    },
+    {
+      "row": 360,
+      "name": "ALR/MiscellaneousTwo/transformation_query_inquiryha",
+      "fixture": "parse/docs/rmcp-handoff/5.1.4-panto-outstanding/sql/investigate-514-row-360.sql",
+      "ok": true,
+      "parsePartial": false,
+      "fatalErrorCount": 0,
+      "invalidDatetimePartCount": 0,
+      "quotedDdPhysicalArtifact": false,
+      "diagnostics": [
+        {
+          "severity": "WARNING",
+          "code": "STATEMENT_SNOWFLAKE_DIALECT_GRAMMAR",
+          "line": 90,
+          "charPositionInLine": 73,
+          "tokenText": null,
+          "message": "snowflake_datetime_diff_expression at (l:90 c:73) is recognized as Snowflake-specific grammar."
+        }
+      ]
+    }
+  ]
+}

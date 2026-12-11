@@ -1,4 +1,19 @@
 {
+  "java.configuration.runtimes": [
+    {
+      "name": "JavaSE-21",
+      "path": "/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home",
+      "default": true
+    },
+    {
+      "name": "JavaSE-17",
+      "path": "/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home"
+    }
+  ],
+  "java.jdt.ls.java.home": "/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home",
+  "java.import.maven.java.home": "/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home",
+  "jdk.jdkhome": "/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home",
+  "jdk.project.jdkhome": "/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home",
   "task.allowAutomaticTasks": "on",
   "java.project.importOnFirstTimeStartup": "automatic",
   "java.configuration.updateBuildConfiguration": "automatic",
@@ -7,7 +22,8 @@
   "java.errors.incompleteClasspath.severity": "warning",
   "java.import.maven.enabled": true,
   "java.import.exclusions": [
-    "**/src/main/antlr4/**/.antlr/**"
+    "**/src/main/antlr4/**/.antlr/**",
+    "**/target-maven/**"
   ],
   "java.import.maven.offline.enabled": false,
   "java.import.maven.downloadSources": true,
@@ -22,10 +38,11 @@
   "java.test.log.level": "verbose",
   "java.test.editor.enableShortcuts": true,
   "java.test.editor.revealOutput": "always",
-  "java.test.defaultConfig": "pss-fast-debug",
+  "java.test.defaultConfig": "pss-quiet",
   "java.test.config": [
     {
       "name": "pss-fast-debug",
+      "javaExec": "/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home/bin/java",
       "workingDirectory": "${workspaceFolder}/parse",
       "vmArgs": [
         "-Dpss.walker.test.verbose=true",
@@ -35,6 +52,7 @@
     },
     {
       "name": "default",
+      "javaExec": "/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home/bin/java",
       "workingDirectory": "${workspaceFolder}/parse",
       "vmArgs": [
         "-Dpss.walker.test.verbose=true",
@@ -44,6 +62,7 @@
     },
     {
       "name": "pss-verbose",
+      "javaExec": "/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home/bin/java",
       "workingDirectory": "${workspaceFolder}/parse",
       "vmArgs": [
         "-Dpss.walker.test.verbose=true",
@@ -53,9 +72,32 @@
     },
     {
       "name": "pss-quiet",
+      "javaExec": "/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home/bin/java",
       "workingDirectory": "${workspaceFolder}/parse",
       "vmArgs": [
         "-Dpss.walker.test.verbose=false",
+        "-Xmx2g",
+        "-Xms256m"
+      ]
+    },
+    {
+      "name": "pss-release",
+      "javaExec": "/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home/bin/java",
+      "workingDirectory": "${workspaceFolder}/parse",
+      "vmArgs": [
+        "-Dpss.walker.test.verbose=false",
+        "-Dpss.test.slow=true",
+        "-Xmx2g",
+        "-Xms256m"
+      ]
+    },
+    {
+      "name": "pss-diagnostics",
+      "javaExec": "/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home/bin/java",
+      "workingDirectory": "${workspaceFolder}/parse",
+      "vmArgs": [
+        "-Dpss.walker.test.verbose=false",
+        "-Dpss.test.diagnostics=true",
         "-Xmx2g",
         "-Xms256m"
       ]

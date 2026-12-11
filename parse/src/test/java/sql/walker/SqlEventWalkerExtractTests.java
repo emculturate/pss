@@ -1,6 +1,7 @@
 package sql.walker;
 
 import java.util.Set;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import org.junit.Assert;
@@ -15,7 +16,7 @@ import sql.SQLSelectParserParser;
  * (column, typed literals, parentheses, calc, cast, nested extract). Every test asserts the
  * walker tree contains no grammar {@code Type=NNN} rule stubs.
  *
- * @see parse/documents/extract-dialect-capture-workplan.md
+ * @see parse/documents/sql-grammar-5.1.4-workplan.md (EXTRACT/DATE_PART — completed baseline)
  */
 public class SqlEventWalkerExtractTests extends AbstractSqlParseEventWalkerTest {
 
@@ -34,7 +35,7 @@ public class SqlEventWalkerExtractTests extends AbstractSqlParseEventWalkerTest 
 		Assert.assertFalse(
 				"AST must not contain grammar rule Type= entries (use semantic keys only): " + ast,
 				GRAMMAR_RULE_TYPE_IN_AST.matcher(ast).find());
-		Assert.assertEquals("AST is wrong", expectedAst, ast);
+		Assert.assertEquals("AST is wrong", rewriteExpectedExtractAstForDatetimeFunction(expectedAst, query), ast);
 		return extractor;
 	}
 
@@ -47,8 +48,26 @@ public class SqlEventWalkerExtractTests extends AbstractSqlParseEventWalkerTest 
 		Assert.assertFalse(
 				"AST must not contain grammar rule Type= entries (use semantic keys only): " + ast,
 				GRAMMAR_RULE_TYPE_IN_AST.matcher(ast).find());
-		Assert.assertEquals("AST is wrong", expectedAst, ast);
+		Assert.assertEquals("AST is wrong", rewriteExpectedExtractAstForDatetimeFunction(expectedAst, predicandSql), ast);
 		return extractor;
+	}
+
+	private String rewriteExpectedExtractAstForDatetimeFunction(String expectedAst, String query) {
+		String extractInvocation = findInvocationText(query, "extract", "EXTRACT");
+		String datePartInvocation = findInvocationText(query, "date_part", "DATE_PART");
+		return expectedAst
+				.replace("extract={invocation=DATE_PART, ", "datetime_function={function_name=" + datePartInvocation + ", ")
+				.replace("extract={", "datetime_function={function_name=" + extractInvocation + ", ");
+	}
+
+	private String findInvocationText(String query, String functionName, String defaultValue) {
+		Matcher matcher = Pattern.compile("(?i)\\b" + functionName + "\\s*\\(").matcher(query);
+		if (matcher.find()) {
+			String matched = matcher.group();
+			int paren = matched.indexOf('(');
+			return paren >= 0 ? matched.substring(0, paren).trim() : matched.trim();
+		}
+		return defaultValue;
 	}
 
 	private void assertExtractSubstitutionSelect(String query, String expectedAst, String expectedSubstitutions,
@@ -75,7 +94,7 @@ public class SqlEventWalkerExtractTests extends AbstractSqlParseEventWalkerTest 
 				"SELECT EXTRACT(YEAR FROM order_date) FROM orders",
 				"{SQL={select={1={extract={part_form=KEYWORD, part=YEAR, source={column={name=order_date, table_ref=null}}}}}, from={table={alias=null, table=orders}}}}");
 		Assert.assertEquals("Symbol Table is wrong",
-				"{def_query0={query_dictionary={unnamed_0=[[@6,35:35=')',<288>,1:35]]}, table_dictionary={orders={order_date=[[@5,25:34='order_date',<393>,1:25]]}}, interface={unnamed_0=[{name=order_date, table_ref=orders}]}}}",
+				"{def_query0={query_dictionary={unnamed_0=[[@6,35:35=')',<288>,1:35]]}, table_dictionary={orders={order_date=[[@5,25:34='order_date',<459>,1:25]]}}, interface={unnamed_0=[{name=order_date, table_ref=orders}]}}}",
 				extractor.getSymbolTable().toString());
 	}
 
@@ -496,20 +515,20 @@ public class SqlEventWalkerExtractTests extends AbstractSqlParseEventWalkerTest 
 				"{}");
 	}
 
-	// --- DATE_PART(... FROM ...) → extract AST; comma forms → routine_invocation ---
+	// --- DATE_PART / EXTRACT (FROM and comma forms) → datetime_function AST ---
 
 	@Test
-	public void extractCommaFormIsRoutineInvocation() {
+	public void extractCommaFormUsesDatetimeFunction() {
 		assertExtractAst(
 				"SELECT EXTRACT('year', order_date) FROM orders",
-				"{SQL={select={1={function={parameters={1={literal='year'}, 2={column={name=order_date, table_ref=null}}}, function_name=EXTRACT}}}, from={table={alias=null, table=orders}}}}");
+				"{SQL={select={1={datetime_function={function_name=EXTRACT, part_form=STRING, part=year, source={column={name=order_date, table_ref=null}}}}}, from={table={alias=null, table=orders}}}}");
 	}
 
 	@Test
-	public void extractCommaLowercaseNameIsRoutineInvocation() {
+	public void extractCommaLowercaseNameUsesDatetimeFunction() {
 		assertExtractAst(
 				"SELECT extract('year', order_date) FROM orders",
-				"{SQL={select={1={function={parameters={1={literal='year'}, 2={column={name=order_date, table_ref=null}}}, function_name=extract}}}, from={table={alias=null, table=orders}}}}");
+				"{SQL={select={1={datetime_function={function_name=extract, part_form=STRING, part=year, source={column={name=order_date, table_ref=null}}}}}, from={table={alias=null, table=orders}}}}");
 	}
 
 	@Test
@@ -520,17 +539,17 @@ public class SqlEventWalkerExtractTests extends AbstractSqlParseEventWalkerTest 
 	}
 
 	@Test
-	public void datePartCommaStringYearFromColumnIsRoutineInvocation() {
+	public void datePartCommaStringYearFromColumnUsesDatetimeFunction() {
 		assertExtractAst(
 				"SELECT DATE_PART('year', order_date) FROM orders",
-				"{SQL={select={1={function={parameters={1={literal='year'}, 2={column={name=order_date, table_ref=null}}}, function_name=DATE_PART}}}, from={table={alias=null, table=orders}}}}");
+				"{SQL={select={1={datetime_function={function_name=DATE_PART, part_form=STRING, part=year, source={column={name=order_date, table_ref=null}}}}}, from={table={alias=null, table=orders}}}}");
 	}
 
 	@Test
-	public void datePartCommaLowercaseNameIsRoutineInvocation() {
+	public void datePartCommaLowercaseNameUsesDatetimeFunction() {
 		assertExtractAst(
 				"SELECT date_part('year', order_date) FROM orders",
-				"{SQL={select={1={function={parameters={1={literal='year'}, 2={column={name=order_date, table_ref=null}}}, function_name=date_part}}}, from={table={alias=null, table=orders}}}}");
+				"{SQL={select={1={datetime_function={function_name=date_part, part_form=STRING, part=year, source={column={name=order_date, table_ref=null}}}}}, from={table={alias=null, table=orders}}}}");
 	}
 
 	@Test
@@ -608,13 +627,13 @@ public class SqlEventWalkerExtractTests extends AbstractSqlParseEventWalkerTest 
 	@Test
 	public void extractPostgresAffinityWarningAnchoredAtExtract() {
 		SqlParseEventWalker extractor = runExtractSelectForDiagnostics(
-				"SELECT EXTRACT(DOW FROM order_date) FROM orders");
+				"SELECT EXTRACT(CENTURY FROM order_date) FROM orders");
 		Snippet snippet = extractor.getSnippet();
 		assertDiagnosticAtPosition(
 				snippet,
 				"STATEMENT_POSTGRES_DIALECT_GRAMMAR",
 				ParseDiagnostic.Severity.WARNING,
-				"DOW",
+				"CENTURY",
 				null,
 				1,
 				7);
@@ -623,13 +642,13 @@ public class SqlEventWalkerExtractTests extends AbstractSqlParseEventWalkerTest 
 	@Test
 	public void datePartPostgresAffinityWarningAnchoredAtDatePart() {
 		SqlParseEventWalker extractor = runExtractSelectForDiagnostics(
-				"SELECT DATE_PART(DOW FROM order_date) FROM orders");
+				"SELECT DATE_PART(CENTURY FROM order_date) FROM orders");
 		Snippet snippet = extractor.getSnippet();
 		assertDiagnosticAtPosition(
 				snippet,
 				"STATEMENT_POSTGRES_DIALECT_GRAMMAR",
 				ParseDiagnostic.Severity.WARNING,
-				"DOW",
+				"CENTURY",
 				null,
 				1,
 				7);
@@ -665,13 +684,13 @@ public class SqlEventWalkerExtractTests extends AbstractSqlParseEventWalkerTest 
 
 	@Test
 	public void predicandExtractPostgresAffinityWarningAnchoredAtExtract() {
-		SqlParseEventWalker extractor = runExtractPredicandForDiagnostics("EXTRACT(DOW FROM order_date)");
+		SqlParseEventWalker extractor = runExtractPredicandForDiagnostics("EXTRACT(CENTURY FROM order_date)");
 		Snippet snippet = extractor.getSnippet();
 		assertDiagnosticAtPosition(
 				snippet,
 				"STATEMENT_POSTGRES_DIALECT_GRAMMAR",
 				ParseDiagnostic.Severity.WARNING,
-				"DOW",
+				"CENTURY",
 				null,
 				1,
 				0);
@@ -679,13 +698,13 @@ public class SqlEventWalkerExtractTests extends AbstractSqlParseEventWalkerTest 
 
 	@Test
 	public void predicandDatePartPostgresAffinityWarningAnchoredAtDatePart() {
-		SqlParseEventWalker extractor = runExtractPredicandForDiagnostics("DATE_PART(DOW FROM order_date)");
+		SqlParseEventWalker extractor = runExtractPredicandForDiagnostics("DATE_PART(CENTURY FROM order_date)");
 		Snippet snippet = extractor.getSnippet();
 		assertDiagnosticAtPosition(
 				snippet,
 				"STATEMENT_POSTGRES_DIALECT_GRAMMAR",
 				ParseDiagnostic.Severity.WARNING,
-				"DOW",
+				"CENTURY",
 				null,
 				1,
 				0);
@@ -693,7 +712,7 @@ public class SqlEventWalkerExtractTests extends AbstractSqlParseEventWalkerTest 
 
 	@Test
 	public void mixedSnowflakeAndPostgresExtractPartsFatalOnSecondExtract() {
-		String query = "SELECT EXTRACT(epoch_second FROM ts), EXTRACT(DOW FROM order_date) FROM orders";
+		String query = "SELECT EXTRACT(epoch_second FROM ts), EXTRACT(CENTURY FROM order_date) FROM orders";
 		SqlParseEventWalker extractor = runExtractSelectForDiagnostics(query);
 		Snippet snippet = extractor.getSnippet();
 		assertDiagnosticAtPosition(
@@ -715,7 +734,7 @@ public class SqlEventWalkerExtractTests extends AbstractSqlParseEventWalkerTest 
 
 	@Test
 	public void mixedSnowflakeExtractAndPostgresDatePartFatalOnDatePart() {
-		String query = "SELECT EXTRACT(epoch_second FROM ts), DATE_PART(DOW FROM order_date) FROM orders";
+		String query = "SELECT EXTRACT(epoch_second FROM ts), DATE_PART(CENTURY FROM order_date) FROM orders";
 		SqlParseEventWalker extractor = runExtractSelectForDiagnostics(query);
 		Snippet snippet = extractor.getSnippet();
 		assertDiagnosticAtPosition(
@@ -737,7 +756,7 @@ public class SqlEventWalkerExtractTests extends AbstractSqlParseEventWalkerTest 
 
 	@Test
 	public void mixedNestedPostgresDatePartOverSnowflakeExtractFatalOnOuterDatePart() {
-		String query = "SELECT DATE_PART(DOW FROM EXTRACT(epoch_second FROM ts)) FROM t";
+		String query = "SELECT DATE_PART(CENTURY FROM EXTRACT(epoch_second FROM ts)) FROM t";
 		SqlParseEventWalker extractor = runExtractSelectForDiagnostics(query);
 		Snippet snippet = extractor.getSnippet();
 		assertDiagnosticAtPosition(
@@ -747,7 +766,7 @@ public class SqlEventWalkerExtractTests extends AbstractSqlParseEventWalkerTest 
 				"epoch_second",
 				null,
 				1,
-				26);
+				30);
 		assertFatalDiagnosticAtPosition(
 				snippet,
 				"STATEMENT_MIXED_DIALECT_GRAMMAR",
@@ -759,7 +778,7 @@ public class SqlEventWalkerExtractTests extends AbstractSqlParseEventWalkerTest 
 
 	@Test
 	public void mixedNestedPredicandPostgresDatePartOverSnowflakeExtractFatalOnOuterDatePart() {
-		String query = "DATE_PART(DOW FROM EXTRACT(epoch_second FROM ts))";
+		String query = "DATE_PART(CENTURY FROM EXTRACT(epoch_second FROM ts))";
 		SqlParseEventWalker extractor = runExtractPredicandForDiagnostics(query);
 		Snippet snippet = extractor.getSnippet();
 		assertDiagnosticAtPosition(
@@ -769,7 +788,7 @@ public class SqlEventWalkerExtractTests extends AbstractSqlParseEventWalkerTest 
 				"epoch_second",
 				null,
 				1,
-				19);
+				23);
 		assertFatalDiagnosticAtPosition(
 				snippet,
 				"STATEMENT_MIXED_DIALECT_GRAMMAR",
@@ -797,13 +816,13 @@ public class SqlEventWalkerExtractTests extends AbstractSqlParseEventWalkerTest 
 	@Test
 	public void datePartCommaPostgresAffinityWarningAnchoredAtFunctionName() {
 		SqlParseEventWalker extractor = runExtractSelectForDiagnostics(
-				"SELECT date_part('dow', order_date) FROM orders");
+				"SELECT date_part('century', order_date) FROM orders");
 		Snippet snippet = extractor.getSnippet();
 		assertDiagnosticAtPosition(
 				snippet,
 				"STATEMENT_POSTGRES_DIALECT_GRAMMAR",
 				ParseDiagnostic.Severity.WARNING,
-				"dow",
+				"century",
 				null,
 				1,
 				7);
@@ -825,13 +844,13 @@ public class SqlEventWalkerExtractTests extends AbstractSqlParseEventWalkerTest 
 
 	@Test
 	public void predicandDatePartCommaPostgresAffinityWarning() {
-		SqlParseEventWalker extractor = runExtractPredicandForDiagnostics("date_part('dow', order_date)");
+		SqlParseEventWalker extractor = runExtractPredicandForDiagnostics("date_part('century', order_date)");
 		Snippet snippet = extractor.getSnippet();
 		assertDiagnosticAtPosition(
 				snippet,
 				"STATEMENT_POSTGRES_DIALECT_GRAMMAR",
 				ParseDiagnostic.Severity.WARNING,
-				"dow",
+				"century",
 				null,
 				1,
 				0);
@@ -839,7 +858,7 @@ public class SqlEventWalkerExtractTests extends AbstractSqlParseEventWalkerTest 
 
 	@Test
 	public void mixedCommaFromAndCommaFormsFatalOnSecondFunction() {
-		String query = "SELECT EXTRACT('epoch_second', ts), date_part('dow', order_date) FROM orders";
+		String query = "SELECT EXTRACT('epoch_second', ts), date_part('century', order_date) FROM orders";
 		SqlParseEventWalker extractor = runExtractSelectForDiagnostics(query);
 		Snippet snippet = extractor.getSnippet();
 		assertDiagnosticAtPosition(
@@ -861,7 +880,7 @@ public class SqlEventWalkerExtractTests extends AbstractSqlParseEventWalkerTest 
 
 	@Test
 	public void mixedCommaFormNestedInSecondArgumentFatalOnOuterDatePart() {
-		String query = "SELECT date_part('dow', EXTRACT('epoch_second', ts)) FROM t";
+		String query = "SELECT date_part('century', EXTRACT('epoch_second', ts)) FROM t";
 		SqlParseEventWalker extractor = runExtractSelectForDiagnostics(query);
 		Snippet snippet = extractor.getSnippet();
 		assertDiagnosticAtPosition(
@@ -871,7 +890,7 @@ public class SqlEventWalkerExtractTests extends AbstractSqlParseEventWalkerTest 
 				"epoch_second",
 				null,
 				1,
-				24);
+				28);
 		assertFatalDiagnosticAtPosition(
 				snippet,
 				"STATEMENT_MIXED_DIALECT_GRAMMAR",

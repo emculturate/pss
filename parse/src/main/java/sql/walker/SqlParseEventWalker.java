@@ -50,6 +50,9 @@ import sql.SQLSelectParserBaseListener;
 import sql.SQLSelectParserParser;
 import sql.diagnostics.ExtractDatetimeFieldAffinity;
 import sql.diagnostics.SqlParseDiagnosticService;
+import sql.grammar.DatetimePartRegistry;
+import sql.grammar.SnowflakeDatetimeValueRegistry;
+import sql.grammar.SnowflakeRoutineDialectRegistry;
 import sql.grammar.SqlGrammarDialect;
 import sql.grammar.SqlGrammarDialectRuleRegistry;
 import sql.latency.WalkerHotspotProfiler;
@@ -70,6 +73,21 @@ import sql.symboltree.SqlParseSymbolTreeHelper;
 public class SqlParseEventWalker extends SQLSelectParserBaseListener {
 	private static final String TEMP_SCRIPT_STATEMENT_SYMBOL_PREFIX = "_tmp_script_statement_symbols_";
 	private final ScriptParseAccumulator scriptParseAccumulator = new ScriptParseAccumulator();
+
+	/** Source position of a join extension variable ({@code FROM ... <extension>}). */
+	private record JoinExtensionVariableLocation(String name, Integer line, Integer charPositionInLine) {
+	}
+
+	/**
+	 * Join extension variables of the statement being walked; emptied after each statement.
+	 * When present, unresolved qualified table references may be supplied by the substituted
+	 * join snippet, so that statement's QUALIFIED_COLUMN_NOT_FOUND_IN_TABLE fatals become severe warnings.
+	 */
+	private final List<JoinExtensionVariableLocation> joinExtensionVariableLocations = new ArrayList<>();
+	/** Index in the walker diagnostic list where the current statement's diagnostics begin. */
+	private int statementDiagnosticStart = 0;
+	private static final java.util.regex.Pattern QUALIFIED_SOURCE_NOT_FOUND_REF_PATTERN =
+			java.util.regex.Pattern.compile("Column '([^']*)'.*No alias or table called '([^']*)'");
 
 	/**
 	 * AST Walker Helper for this instance of the SQL Parse Event Walker
@@ -1796,6 +1814,7 @@ public class SqlParseEventWalker extends SQLSelectParserBaseListener {
 			snippet.setArrayOutputCollectorsMap(scriptParseAccumulator.buildScriptArrayOutputCollectorsMap());
 		}
 		// Handoff: copy walker-generated (non-parser) diagnostics into the snippet.
+		deferStatementQualifiedSourceFatalsToJoinExtensions();
 		snippet.setParserDiagnosticList(
 				scriptParseAccumulator.prefixWalkerDiagnostics(new ArrayList<>(walker.getWalkerDiagnostics())));
 		return snippet;
@@ -1967,6 +1986,8 @@ public class SqlParseEventWalker extends SQLSelectParserBaseListener {
 	public void enterScript( SQLSelectParserParser.ScriptContext ctx) {
 		walker.pushSymbolTable();
 		scriptParseAccumulator.reset();
+		joinExtensionVariableLocations.clear();
+		statementDiagnosticStart = walker.getWalkerDiagnostics().size();
 	}
 
 	@Override
@@ -2021,7 +2042,10 @@ public class SqlParseEventWalker extends SQLSelectParserBaseListener {
 		scriptParseAccumulator.beginStatement();
 		walker.pushSymbolTable();
 		walker.resetPerStatementScope();
+		symbolTreeHelper.resetPerStatementScope();
 		resetStatementDialectGrammarCounters();
+		joinExtensionVariableLocations.clear();
+		statementDiagnosticStart = walker.getWalkerDiagnostics().size();
 	}
 
 	@Override
@@ -2045,6 +2069,7 @@ public class SqlParseEventWalker extends SQLSelectParserBaseListener {
 		// It gives each statement its own line range, which is later used to attach statement prefixes to global diagnostics.
 		// It prevents cross-statement carryover in dictionaries and collector outputs.
 		if (scriptParseAccumulator.hasActiveStatement()) {
+			deferStatementQualifiedSourceFatalsToJoinExtensions();
 			int statementSequence = scriptParseAccumulator.endStatement();
 			scriptParseAccumulator.recordLineRange(statementSequence, ctx.getStart(), ctx.getStop());
 			scriptParseAccumulator.captureStatementSnapshot(
@@ -3206,6 +3231,7 @@ public class SqlParseEventWalker extends SQLSelectParserBaseListener {
 			Map<String, Object> aliasMap = (Map<String, Object>) subMap.remove("2");
 		    walker.checkForSubstitutionVariable((Map<String, Object>) aliasMap, MUMBLE_TUPLE_KEY);
 			boolean tupleWithSubstitution = symbolTreeHelper.isTupleWithSubstitution(aliasMap);
+			boolean opaqueQueryVariable = symbolTreeHelper.isOpaqueQueryVariableSubstitution(aliasMap);
 
 			Map<String, Object> withItem = new HashMap<String, Object>();
 			withItem.put(MUMBLE_ALIAS_KEY, alias);
@@ -3215,8 +3241,12 @@ public class SqlParseEventWalker extends SQLSelectParserBaseListener {
 
 			// Add query to parent symbol table. Use the alias and current query number and put that in the table_alias submap.
 			// Then take the current query's symbol table and put that in the parent symbol table with a "def_" prefix. 
+			Map<String, Object> cteListSymbols = symbolTreeHelper.ensureContextListSymbolMap();
+			symbolTreeHelper.emitShadowedParentCteNameWarningIfNeeded(alias, cteListSymbols, ctx);
 			String currentQueryName;
-			if (tupleWithSubstitution) {
+			if (opaqueQueryVariable) {
+				currentQueryName = symbolTreeHelper.registerOpaqueQueryVariableSource(aliasMap, alias, false);
+			} else if (tupleWithSubstitution) {
 				currentQueryName = MUMBLE_QUERY_KEY + walker.queryCount;
 				walker.queryCount++;
 			} else {
@@ -3224,24 +3254,25 @@ public class SqlParseEventWalker extends SQLSelectParserBaseListener {
 			}
 			// HashMap<String, Object> currentQuerySymbolTable = (HashMap<String, Object>) walker.symbolTable.remove(currentQueryName);
 			// Pop the symbol table for this level and add it to the parent level with a unique key.
-			Map<String, Object> cteListSymbols = symbolTreeHelper.ensureContextListSymbolMap();
-			symbolTreeHelper.emitShadowedParentCteNameWarningIfNeeded(alias, cteListSymbols, ctx);
 			walker.collectTableAlias(alias, currentQueryName);
 
-					
-			Boolean done = symbolTreeHelper.collectQuerySymbolTable(MUMBLE_QUERY_KEY, alias, cteListSymbols);
-			if (!done)
-					done = symbolTreeHelper.collectQuerySymbolTable(MUMBLE_INSERT_KEY, alias, cteListSymbols);
-			if (!done)
-					done = symbolTreeHelper.collectQuerySymbolTable(MUMBLE_UPDATE_KEY, alias, cteListSymbols);
-			if (!done)
-					done = symbolTreeHelper.collectQuerySymbolTable(MUMBLE_DELETE_KEY, alias, cteListSymbols);
-			if (!done)
-					done = symbolTreeHelper.collectQuerySymbolTable(MUMBLE_UNION_KEY, alias, cteListSymbols);
-			if (!done)
-					done = symbolTreeHelper.collectQuerySymbolTable(MUMBLE_INTERSECT_KEY, alias, cteListSymbols);
-			if (!done)
-					done = symbolTreeHelper.collectQuerySymbolTable(MUMBLE_VALUES_KEY, alias, cteListSymbols);
+			if (opaqueQueryVariable) {
+				cteListSymbols.put(alias, currentQueryName);
+			} else {
+				Boolean done = symbolTreeHelper.collectQuerySymbolTable(MUMBLE_QUERY_KEY, alias, cteListSymbols);
+				if (!done)
+						done = symbolTreeHelper.collectQuerySymbolTable(MUMBLE_INSERT_KEY, alias, cteListSymbols);
+				if (!done)
+						done = symbolTreeHelper.collectQuerySymbolTable(MUMBLE_UPDATE_KEY, alias, cteListSymbols);
+				if (!done)
+						done = symbolTreeHelper.collectQuerySymbolTable(MUMBLE_DELETE_KEY, alias, cteListSymbols);
+				if (!done)
+						done = symbolTreeHelper.collectQuerySymbolTable(MUMBLE_UNION_KEY, alias, cteListSymbols);
+				if (!done)
+						done = symbolTreeHelper.collectQuerySymbolTable(MUMBLE_INTERSECT_KEY, alias, cteListSymbols);
+				if (!done)
+						done = symbolTreeHelper.collectQuerySymbolTable(MUMBLE_VALUES_KEY, alias, cteListSymbols);
+			}
 
 		} else {
 			// Wrong number of entries for WITH list item context: ctx.getText()
@@ -4028,6 +4059,8 @@ public class SqlParseEventWalker extends SQLSelectParserBaseListener {
 
 		@Override
 		public void exitValues_row( SQLSelectParserParser.Values_rowContext ctx) {
+			emitUnsupportedDirectValuesCellVariableFatals(ctx);
+
 			int ruleIndex = ctx.getRuleIndex();
 
 			Integer stackLevel = walker.currentStackLevel(ruleIndex);
@@ -4050,6 +4083,37 @@ public class SqlParseEventWalker extends SQLSelectParserBaseListener {
 			int parentRuleIndex = ctx.getParent().getRuleIndex();
 			Integer parentStackLevel = walker.currentStackLevel(parentRuleIndex);
 			walker.addToParent(parentRuleIndex, parentStackLevel, item);
+		}
+
+		private void emitUnsupportedDirectValuesCellVariableFatals(
+				SQLSelectParserParser.Values_rowContext valuesRowContext) {
+			for (SQLSelectParserParser.Row_value_expressionContext cellContext
+					: valuesRowContext.in_value_list().row_value_expression()) {
+				SQLSelectParserParser.Nonparenthesized_value_expression_primaryContext valueContext =
+						cellContext.nonparenthesized_value_expression_primary();
+				if (valueContext == null || valueContext.variable_identifier() == null) {
+					continue;
+				}
+				SQLSelectParserParser.Variable_identifierContext variableContext =
+						valueContext.variable_identifier();
+				Token token = variableContext.getStart();
+				String variableName = variableContext.getText();
+				String diagCode = walker.getDiagnosticCode(
+						SqlASTWalkerHelper.DIAG_SQL_VALUES_CELL_VARIABLE_UNSUPPORTED);
+				String diagTemplate = walker.getDiagnosticMessage(
+						SqlASTWalkerHelper.DIAG_SQL_VALUES_CELL_VARIABLE_UNSUPPORTED);
+				String diagMessage = String.format(
+						diagTemplate,
+						variableName,
+						String.valueOf(token.getLine()),
+						String.valueOf(token.getCharPositionInLine()));
+				walker.addWalkerFatal(
+						diagCode,
+						diagMessage,
+						token.getLine(),
+						token.getCharPositionInLine(),
+						variableName);
+			}
 		}
 
 		@Override
@@ -4382,11 +4446,17 @@ public class SqlParseEventWalker extends SQLSelectParserBaseListener {
 		subMap.remove(ASTWALKER_RULE_TYPE_KEY);
 
 		Map<String, Object> source = (Map<String, Object>) subMap.remove("1");
+		boolean syntacticSetOperationMember = isSyntacticSetOperationMember(ctx);
 		if (source != null && source.containsKey(MUMBLE_SUBSTITUTION_KEY)
+				&& !syntacticSetOperationMember
 				&& walker.isUnderPredicandSubqueryFrame(ctx)) {
 			walker.stampSubstitutionVariableFromContext(source, ctx);
 		} else {
 			walker.checkForSubstitutionVariable(source, MUMBLE_QUERY_KEY);
+		}
+		if (source != null && source.containsKey(MUMBLE_SUBSTITUTION_KEY)
+				&& syntacticSetOperationMember) {
+			symbolTreeHelper.recordSetOperationQueryVariableMember(source);
 		}
 
 		if (subMap.isEmpty()) {
@@ -4406,6 +4476,18 @@ public class SqlParseEventWalker extends SQLSelectParserBaseListener {
 		}
 
 		walker.collect(ruleIndex, stackLevel, source);
+	}
+
+	private boolean isSyntacticSetOperationMember(
+			SQLSelectParserParser.Set_operation_memberContext ctx) {
+		if (ctx == null || !(ctx.getParent() instanceof SQLSelectParserParser.Unionized_queryContext unionizedCtx)) {
+			return false;
+		}
+		if (unionizedCtx.set_operation_member().size() > 1) {
+			return true;
+		}
+		return unionizedCtx.getParent() instanceof SQLSelectParserParser.Intersected_queryContext intersectedCtx
+				&& intersectedCtx.unionized_query().size() > 1;
 	}
 
 	@Override
@@ -4489,6 +4571,7 @@ public class SqlParseEventWalker extends SQLSelectParserBaseListener {
 			}
 		}
 		symbolTreeHelper.normalizeFromClauseCteAliasMappings(subMap);
+		symbolTreeHelper.restoreCurrentScopeOpaqueQueryVariableAliases();
 
 		// Clauses after exitSelect_list (QUALIFY, HAVING, ORDER BY, …) may harvest
 		// in-OVER PARTITION BY / ORDER BY into pending window-interface latch state.
@@ -4629,7 +4712,7 @@ public class SqlParseEventWalker extends SQLSelectParserBaseListener {
 
 		// Simplify interface reference map by standardizing it into a flat map of column references and not the entire AST subtree
 		ArrayList<Object> columnList = new ArrayList<Object>();
-		symbolTreeHelper.flattenSubTreeForDependencyColumns(interfaceReference, columnList);
+		symbolTreeHelper.flattenSelectItemDependencyColumns(interfaceReference, columnList);
 		symbolTreeHelper.attachWalkCapturedSiteTokensToSelectItemDependencyRefs(columnList);
 		symbolTreeHelper.rotateSelectItemUnresolvedColumnSnapshot();
 		if (symbolTreeHelper.isWindowFunctionSelectItemSubtree(interfaceReference)
@@ -4722,6 +4805,7 @@ public class SqlParseEventWalker extends SQLSelectParserBaseListener {
 			subMap = walker.makeRuleMap(ruleIndex);
 		}
 		subMap.remove(ASTWALKER_RULE_TYPE_KEY);
+		subMap.remove("1");
 
 		Map<String, Object> item = new HashMap<String, Object>();
 		String wildcardSource = null;
@@ -4790,8 +4874,105 @@ public class SqlParseEventWalker extends SQLSelectParserBaseListener {
 		Map<String, Object> subMap = walker.getNodeMap(ruleIndex, stackLevel);
 		Map<String, Object> reference = walker.checkForSubstitutionVariable((Map<String, Object>) subMap.get("1"),
 				MUMBLE_JOIN_EXTENSION_TYPE_KEY);
+		recordJoinExtensionVariableLocation(ctx, reference);
 
 		walker.handleOneChild(ruleIndex);
+	}
+
+	@SuppressWarnings("unchecked")
+	private void recordJoinExtensionVariableLocation(ParserRuleContext ctx, Map<String, Object> reference) {
+		String name = null;
+		if (reference != null && reference.get(ASTWALKER_SUBSTITUTION_KEY) instanceof Map<?, ?> substitution) {
+			Object nameObj = ((Map<String, Object>) substitution).get("name");
+			name = (nameObj == null) ? null : nameObj.toString();
+		}
+		if (name == null || name.isBlank()) {
+			name = ctx.getText();
+		}
+		Token start = ctx.getStart();
+		joinExtensionVariableLocations.add(new JoinExtensionVariableLocation(
+				name,
+				(start == null) ? null : start.getLine(),
+				(start == null) ? null : start.getCharPositionInLine()));
+	}
+
+	/**
+	 * Called once per statement, after all of its diagnostics are collected. If the statement has
+	 * join extension variables, its QUALIFIED_COLUMN_NOT_FOUND_IN_TABLE fatals become severe
+	 * warnings and each of its join extension variables gets a JOIN_EXTENSION_REQUIRED severe
+	 * warning. No join extension warning is added when nothing was converted: an unsubstituted
+	 * join extension is removed from the generated query. Other fatals, and diagnostics of
+	 * sibling statements, are untouched. The join extension list is emptied afterwards.
+	 */
+	void deferStatementQualifiedSourceFatalsToJoinExtensions() {
+		try {
+			if (joinExtensionVariableLocations.isEmpty()) {
+				return;
+			}
+			List<ParseDiagnostic> diagnostics = walker.getWalkerDiagnostics();
+			String qualifiedSourceCode = walker.getDiagnosticCode(SqlASTWalkerHelper.DIAG_SQL_QUALIFIED_COLUMN_NOT_FOUND_IN_TABLE);
+			if (diagnostics == null || qualifiedSourceCode == null) {
+				return;
+			}
+			LinkedHashSet<String> deferredRefs = new LinkedHashSet<>();
+			for (int i = Math.min(statementDiagnosticStart, diagnostics.size()); i < diagnostics.size(); i++) {
+				ParseDiagnostic diagnostic = diagnostics.get(i);
+				if (diagnostic == null
+						|| diagnostic.severity() != ParseDiagnostic.Severity.FATAL
+						|| !qualifiedSourceCode.equals(diagnostic.code())) {
+					continue;
+				}
+				diagnostics.set(i, new ParseDiagnostic(
+						ParseDiagnostic.Severity.SEVERE_WARNING,
+						diagnostic.code(),
+						diagnostic.message(),
+						diagnostic.line(),
+						diagnostic.charPositionInLine(),
+						diagnostic.source(),
+						diagnostic.ruleName(),
+						diagnostic.tokenText(),
+						true,
+						diagnostic.phase(),
+						diagnostic.exceptionType(),
+						diagnostic.details()));
+				deferredRefs.add(qualifiedSourceRefLabel(diagnostic));
+			}
+			if (deferredRefs.isEmpty()) {
+				return;
+			}
+			String requiredCode = walker.getDiagnosticCode(SqlASTWalkerHelper.DIAG_SQL_JOIN_EXTENSION_REQUIRED);
+			String requiredTemplate = walker.getDiagnosticMessage(SqlASTWalkerHelper.DIAG_SQL_JOIN_EXTENSION_REQUIRED);
+			for (JoinExtensionVariableLocation location : joinExtensionVariableLocations) {
+				String message = String.format(requiredTemplate,
+						location.name(), location.line(), location.charPositionInLine(),
+						deferredRefs.size(), String.join(", ", deferredRefs));
+				walker.addWalkerDiagnostic(
+						ParseDiagnostic.Severity.SEVERE_WARNING,
+						requiredCode,
+						message,
+						location.line(),
+						location.charPositionInLine(),
+						walker.getClass().getSimpleName(),
+						null,
+						location.name(),
+						true,
+						"ast-walk",
+						null,
+						null);
+			}
+		} finally {
+			joinExtensionVariableLocations.clear();
+			statementDiagnosticStart = (walker.getWalkerDiagnostics() == null) ? 0 : walker.getWalkerDiagnostics().size();
+		}
+	}
+
+	private static String qualifiedSourceRefLabel(ParseDiagnostic diagnostic) {
+		String message = diagnostic.message();
+		java.util.regex.Matcher matcher = (message == null) ? null : QUALIFIED_SOURCE_NOT_FOUND_REF_PATTERN.matcher(message);
+		if (matcher != null && matcher.find()) {
+			return matcher.group(2) + "." + matcher.group(1);
+		}
+		return (diagnostic.tokenText() == null) ? String.valueOf(message) : diagnostic.tokenText();
 	}
 
 	@Override
@@ -5055,7 +5236,9 @@ public class SqlParseEventWalker extends SQLSelectParserBaseListener {
 			if (tableName != null) {
 				Object substitutionTypeObj = substitution.get(MUMBLE_TYPE_KEY);
 				String substitutionType = substitutionTypeObj == null ? null : substitutionTypeObj.toString();
-				if (substitutionType == null || (!MUMBLE_COLUMN_KEY.equals(substitutionType) && !MUMBLE_PREDICAND_KEY.equals(substitutionType))) {
+				if (substitutionType == null || (!MUMBLE_COLUMN_KEY.equals(substitutionType)
+						&& !MUMBLE_PREDICAND_KEY.equals(substitutionType)
+						&& !MUMBLE_QUERY_KEY.equals(substitutionType))) {
 					walker.ensureTableDictionaryEntry(tableName);
 				}
 			}
@@ -5276,7 +5459,9 @@ public class SqlParseEventWalker extends SQLSelectParserBaseListener {
 				String tableName = resolveSubstitutionTableReference(substitution);
 				Object substitutionTypeObj = substitution == null ? null : substitution.get(MUMBLE_TYPE_KEY);
 				String substitutionType = substitutionTypeObj == null ? null : substitutionTypeObj.toString();
-				if (tableName != null
+				if (MUMBLE_QUERY_KEY.equals(substitutionType)) {
+					symbolTreeHelper.registerOpaqueQueryVariableSource(typed, alias, true);
+				} else if (tableName != null
 						&& (substitutionType == null
 								|| (!MUMBLE_COLUMN_KEY.equals(substitutionType)
 										&& !MUMBLE_PREDICAND_KEY.equals(substitutionType)))) {
@@ -8323,6 +8508,8 @@ public class SqlParseEventWalker extends SQLSelectParserBaseListener {
 			}
 			subMap.putAll(item);
 		}
+		symbolTreeHelper.resolveFlattenArgumentColumns(
+				subMap, ctx.flatten_argument_list());
 	}
 
 	
@@ -8355,7 +8542,12 @@ public class SqlParseEventWalker extends SQLSelectParserBaseListener {
 		Map<String, Object> subMap = walker.getNodeMap(ruleIndex, stackLevel);
 		subMap.remove(ASTWALKER_RULE_TYPE_KEY);
 
-		Object argumentValue = promoteTableFunctionKeywordArgumentValue(subMap.remove("1"));
+		Object argumentValue = subMap.remove("1");
+		if (argumentValue instanceof Map<?, ?> argumentMap) {
+			argumentValue = walker.stampSubstitutionVariableFromContext(
+					(Map<String, Object>) argumentMap, ctx);
+		}
+		argumentValue = promoteTableFunctionKeywordArgumentValue(argumentValue);
 		Map<String, Object> argument = new LinkedHashMap<String, Object>();
 
 		if (ctx.INPUT() != null) {
@@ -8685,6 +8877,10 @@ public class SqlParseEventWalker extends SQLSelectParserBaseListener {
 		Integer stackLevel = walker.currentStackLevel(ruleIndex);
 		Map<String, Object> subMap = walker.getNodeMap(ruleIndex, stackLevel);
 		subMap.remove(ASTWALKER_RULE_TYPE_KEY);
+		if (ctx.tb_name == null && ctx.name != null
+				&& collectLambdaReference(ctx, ctx.name.getText(), ctx.path_name, subMap)) {
+			return;
+		}
 
 		Map<String, Object> columnSubTree = new HashMap<String, Object>();
 		Object columnRef = null;
@@ -8768,6 +8964,10 @@ public class SqlParseEventWalker extends SQLSelectParserBaseListener {
 		Integer stackLevel = walker.currentStackLevel(ruleIndex);
 		Map<String, Object> subMap = walker.getNodeMap(ruleIndex, stackLevel);
 		subMap.remove(ASTWALKER_RULE_TYPE_KEY);
+		if (ctx.tb_name == null && ctx.name != null
+				&& collectLambdaReference(ctx, ctx.name.getText(), ctx.path_name, subMap)) {
+			return;
+		}
 
 		Map<String, Object> columnSubTree = new HashMap<String, Object>();
 		Object columnRef = null;
@@ -8824,6 +9024,43 @@ public class SqlParseEventWalker extends SQLSelectParserBaseListener {
 		}
 	}
 
+	private boolean collectLambdaReference(
+			ParserRuleContext ctx, String name,
+			List<SQLSelectParserParser.IdentifierContext> path,
+			Map<String, Object> subMap) {
+		int depth = 0;
+		ParseTree child = ctx;
+		for (ParserRuleContext parent = ctx.getParent(); parent != null; parent = parent.getParent()) {
+			SQLSelectParserParser.Value_expressionContext body = null;
+			if (parent instanceof SQLSelectParserParser.Unary_lambda_expressionContext lambda) {
+				body = lambda.body;
+			} else if (parent instanceof SQLSelectParserParser.Reduce_lambda_expressionContext lambda) {
+				body = lambda.body;
+			}
+			// A lambda binds only its body, never its array or initial-value operands.
+			if (body != null && child == body) {
+				for (SQLSelectParserParser.Lambda_parameterContext parameter
+						: parent.getRuleContexts(SQLSelectParserParser.Lambda_parameterContext.class)) {
+					if (parameter.name.getText().equalsIgnoreCase(name)) {
+						Map<String, Object> reference = new LinkedHashMap<>();
+						reference.put(MUMBLE_NAME_KEY, name);
+						reference.put("depth", depth);
+						String jsonPath = buildJsonPath(path);
+						if (jsonPath != null) {
+							reference.put(MUMBLE_JSON_PATH_KEY, jsonPath);
+						}
+						subMap.clear();
+						subMap.put("lambda_reference", reference);
+						return true;
+					}
+				}
+				depth++;
+			}
+			child = parent;
+		}
+		return false;
+	}
+
 	private org.antlr.v4.runtime.Token resolveClauseColumnSiteToken(
 			SQLSelectParserParser.Column_referenceContext ctx) {
 		if (ctx != null && ctx.name != null && ctx.name.getStart() != null) {
@@ -8852,8 +9089,7 @@ public class SqlParseEventWalker extends SQLSelectParserBaseListener {
 
 		HashMap<String, Object> substitutionMap = (HashMap<String, Object>) columnMap.get(MUMBLE_SUBSTITUTION_KEY);
 		if (substitutionMap != null) {
-			substitutionMap.put(MUMBLE_TYPE_KEY, type);
-			walker.substitutionsMap.put((String) substitutionMap.get("name"), type);
+			walker.registerSubstitutionVariable(substitutionMap, type);
 		}
 		return columnMap;
 	}
@@ -8947,9 +9183,26 @@ public class SqlParseEventWalker extends SQLSelectParserBaseListener {
 
 		if (subMap.size() >= 2) {
 			Object currentValue = normalizeCharacterLiteralOperand(subMap.remove("1"));
-			int keyIdx = 2;
-			Object nextSuffix = subMap.remove(String.valueOf(keyIdx));
-			while (nextSuffix != null) {
+			if (currentValue instanceof Map<?, ?> currentMap) {
+				currentValue = walker.stampSubstitutionVariableFromContext((Map<String, Object>) currentMap, ctx);
+			}
+			List<Integer> suffixKeyOrder = new ArrayList<Integer>();
+			for (String key : subMap.keySet()) {
+				try {
+					int idx = Integer.parseInt(key);
+					if (idx > 1) {
+						suffixKeyOrder.add(idx);
+					}
+				} catch (NumberFormatException ignored) {
+					// Non-index key; ignore for suffix chaining.
+				}
+			}
+			suffixKeyOrder.sort(Integer::compareTo);
+			for (Integer keyIdx : suffixKeyOrder) {
+				Object nextSuffix = subMap.remove(String.valueOf(keyIdx));
+				if (nextSuffix == null) {
+					continue;
+				}
 				if (nextSuffix instanceof Map<?, ?> suffixMap
 						&& MUMBLE_PRIMARY_SUFFIX_SUBSCRIPT.equals(
 								suffixMap.get(MUMBLE_PRIMARY_SUFFIX_KIND_KEY))) {
@@ -8959,6 +9212,22 @@ public class SqlParseEventWalker extends SQLSelectParserBaseListener {
 					Map<String, Object> wrapped = new HashMap<String, Object>();
 					wrapped.put(MUMBLE_SUBSCRIPT_KEY, subscript);
 					currentValue = wrapped;
+				} else if (nextSuffix instanceof Map<?, ?> suffixMap
+						&& MUMBLE_PRIMARY_SUFFIX_JSON_PATH.equals(
+								suffixMap.get(MUMBLE_PRIMARY_SUFFIX_KIND_KEY))) {
+					Object jsonPath = suffixMap.get(MUMBLE_JSON_PATH_KEY);
+					if (jsonPath != null && currentValue instanceof Map<?, ?> currentMapObj) {
+						Map<String, Object> currentMap = (Map<String, Object>) currentMapObj;
+						if (currentMap.containsKey(MUMBLE_COLUMN_KEY)
+								&& currentMap.get(MUMBLE_COLUMN_KEY) instanceof Map<?, ?> columnMapObj) {
+							Map<String, Object> columnMap = (Map<String, Object>) columnMapObj;
+							columnMap.put(MUMBLE_JSON_PATH_KEY, jsonPath);
+						} else if (currentMap.containsKey(MUMBLE_FUNCTION_KEY)
+								&& currentMap.get(MUMBLE_FUNCTION_KEY) instanceof Map<?, ?> functionMapObj) {
+							Map<String, Object> functionMap = (Map<String, Object>) functionMapObj;
+							functionMap.put(MUMBLE_JSON_PATH_KEY, jsonPath);
+						}
+					}
 				} else {
 					Map<String, Object> castItem = new HashMap<String, Object>();
 					castItem.put(MUMBLE_FUNCTION_NAME_KEY, MUMBLE_CAST_FUNCTION_NAME);
@@ -8969,8 +9238,6 @@ public class SqlParseEventWalker extends SQLSelectParserBaseListener {
 					wrapped.put(MUMBLE_FUNCTION_KEY, castItem);
 					currentValue = wrapped;
 				}
-				keyIdx++;
-				nextSuffix = subMap.remove(String.valueOf(keyIdx));
 			}
 			subMap.clear();
 			if (currentValue instanceof Map<?, ?> map) {
@@ -9016,6 +9283,24 @@ public class SqlParseEventWalker extends SQLSelectParserBaseListener {
 	}
 
 	@Override
+	public void exitJsonPathSuffix(SQLSelectParserParser.JsonPathSuffixContext ctx) {
+		int ruleIndex = ctx.getRuleIndex();
+		Integer stackLevel = walker.currentStackLevel(ruleIndex);
+		Map<String, Object> subMap = walker.removeNodeMap(ruleIndex, stackLevel);
+		subMap.remove(ASTWALKER_RULE_TYPE_KEY);
+		Object pathName = subMap.remove("1");
+
+		Map<String, Object> marker = new HashMap<String, Object>();
+		marker.put(MUMBLE_PRIMARY_SUFFIX_KIND_KEY, MUMBLE_PRIMARY_SUFFIX_JSON_PATH);
+		marker.put(MUMBLE_JSON_PATH_KEY, pathName);
+
+		int parentRuleIndex = ctx.getParent().getRuleIndex();
+		Integer parentStackLevel = walker.currentStackLevel(parentRuleIndex);
+		Map<String, Object> parentMap = walker.getNodeMap(parentRuleIndex, parentStackLevel);
+		parentMap.put(String.valueOf(parentMap.size()), marker);
+	}
+
+	@Override
 	public void exitParenthesized_value_expression(
 			 SQLSelectParserParser.Parenthesized_value_expressionContext ctx) {
 		int ruleIndex = ctx.getRuleIndex();
@@ -9029,6 +9314,64 @@ public class SqlParseEventWalker extends SQLSelectParserBaseListener {
 		} else {
 			//Wrong number of entries
 		}
+	}
+
+	@Override
+	public void exitArray_literal_elements(SQLSelectParserParser.Array_literal_elementsContext ctx) {
+		int ruleIndex = ctx.getRuleIndex();
+		int parentRuleIndex = ctx.getParent().getRuleIndex();
+		Integer stackLevel = walker.currentStackLevel(ruleIndex);
+		Integer parentStackLevel = walker.currentStackLevel(parentRuleIndex);
+
+		Map<String, Object> subMap = walker.removeNodeMap(ruleIndex, stackLevel);
+		subMap.remove(ASTWALKER_RULE_TYPE_KEY);
+
+		Map<String, Object> args = new HashMap<String, Object>();
+		int argumentIndex = 1;
+		for (int index = 1; subMap.containsKey(String.valueOf(index)); index++) {
+			Object value = subMap.get(String.valueOf(index));
+			if (value instanceof String stringValue && ",".equals(stringValue)) {
+				continue;
+			}
+			if (!(value instanceof Map<?, ?>)) {
+				continue;
+			}
+			args.put(String.valueOf(argumentIndex++), value);
+		}
+
+		walker.addToParent(parentRuleIndex, parentStackLevel, args);
+	}
+
+	@Override
+	public void exitArray_literal_expression(SQLSelectParserParser.Array_literal_expressionContext ctx) {
+		int ruleIndex = ctx.getRuleIndex();
+		int parentRuleIndex = ctx.getParent().getRuleIndex();
+		Integer stackLevel = walker.currentStackLevel(ruleIndex);
+		Integer parentStackLevel = walker.currentStackLevel(parentRuleIndex);
+
+		Map<String, Object> subMap = walker.removeNodeMap(ruleIndex, stackLevel);
+		subMap.remove(ASTWALKER_RULE_TYPE_KEY);
+
+		Map<String, Object> function = new HashMap<String, Object>();
+		function.put(MUMBLE_FUNCTION_NAME_KEY, "array_construct");
+		if (subMap.size() == 1 && subMap.get("1") instanceof Map<?, ?> paramsObj) {
+			function.put(MUMBLE_PARAMETERS_KEY, paramsObj);
+		} else {
+			function.put(MUMBLE_PARAMETERS_KEY, new HashMap<String, Object>());
+		}
+
+		Map<String, Object> wrapped = new HashMap<String, Object>();
+		wrapped.put(MUMBLE_FUNCTION_KEY, function);
+
+		if (ctx.getStart() != null) {
+			recordStatementDialectGrammarHit(
+					SqlGrammarDialect.SNOWFLAKE,
+					ctx.getStart().getLine(),
+					ctx.getStart().getCharPositionInLine(),
+					"array literal");
+		}
+
+		walker.addToParent(parentRuleIndex, parentStackLevel, wrapped);
 	}
 
 	@Override
@@ -9098,6 +9441,21 @@ public class SqlParseEventWalker extends SQLSelectParserBaseListener {
 		} else {
 			// Wrong number of entries
 		}
+		maybeRecordSnowflakeSetFunctionAffinity(ctx.getStart(), item.get(MUMBLE_FUNCTION_NAME_KEY));
+	}
+
+	private void maybeRecordSnowflakeSetFunctionAffinity(Token anchor, Object functionNameObj) {
+		if (anchor == null || !(functionNameObj instanceof String functionName)) {
+			return;
+		}
+		if (!SnowflakeRoutineDialectRegistry.isSnowflakeDialectRoutine(functionName)) {
+			return;
+		}
+		recordStatementDialectGrammarHit(
+				SqlGrammarDialect.SNOWFLAKE,
+				anchor.getLine(),
+				anchor.getCharPositionInLine(),
+				"routine '" + functionName.toLowerCase(Locale.ROOT) + "'");
 	}
 
 	// set_function_type does NOT need its own exit method
@@ -9877,6 +10235,7 @@ public class SqlParseEventWalker extends SQLSelectParserBaseListener {
 		subMap.remove(ASTWALKER_RULE_TYPE_KEY);
 		if (ctx.getChildCount() == 1) {
 			item.put(MUMBLE_NAME_KEY, ctx.getChild(0).getText());
+			walker.rememberSubstitutionOccurrence(item, ctx.getStart());
 			subMap.put(MUMBLE_SUBSTITUTION_KEY, item);
 		}
 		// Add item to parent map
@@ -9904,6 +10263,7 @@ public class SqlParseEventWalker extends SQLSelectParserBaseListener {
 		if (ctx.getChildCount() == 1) {
 			String variable_name = ctx.getChild(0).getText();
 			item.put(MUMBLE_NAME_KEY, variable_name);
+			walker.rememberSubstitutionOccurrence(item, ctx.getStart());
 			item.put(MUMBLE_PARTS_KEY, subItem);
 			String[] trim = variable_name.split("\\.",0);
 			// Added 9/16/2021 GAH: Allow 5 part variable names
@@ -10129,6 +10489,7 @@ public class SqlParseEventWalker extends SQLSelectParserBaseListener {
 		HashMap<String, Object> substitution = new HashMap<String, Object>();
 		substitution.put(MUMBLE_NAME_KEY, ctx.start.getInputStream().getText(new Interval(ctx.start.getStartIndex(), ctx.stop.getStopIndex())));
 		substitution.put(MUMBLE_PARTS_KEY, parts);
+		walker.rememberSubstitutionOccurrence(substitution, ctx.getStart());
 
 		subMap.clear();
 		subMap.put(MUMBLE_SUBSTITUTION_KEY, substitution);
@@ -10837,6 +11198,16 @@ public class SqlParseEventWalker extends SQLSelectParserBaseListener {
 		Integer stackLevel = walker.currentStackLevel(ruleIndex);
 		Map<String, Object> subMap = walker.getNodeMap(ruleIndex, stackLevel);
 		Map<String, Object> reference = walker.checkForSubstitutionVariable((Map<String, Object>) subMap.get("1"), MUMBLE_TUPLE_KEY);
+		if (reference != null
+				&& !reference.containsKey(MUMBLE_LOOKUP_KEY)
+				&& symbolTreeHelper.isQueryBackedSelectItemReference(reference)) {
+			// Scalar subquery in a value position: same lookup subtree shape as a bare select item
+			HashMap<String, Object> lookupBody = new HashMap<String, Object>();
+			lookupBody.putAll(reference);
+			HashMap<String, Object> lookup = new HashMap<String, Object>();
+			lookup.put(MUMBLE_LOOKUP_KEY, lookupBody);
+			subMap.put("1", lookup);
+		}
 
 		walker.handleOneChild(ruleIndex);
 		symbolTreeHelper.exitPredicateSubqueryFrame(
@@ -10927,6 +11298,75 @@ public class SqlParseEventWalker extends SQLSelectParserBaseListener {
 	}
 
 	@Override
+	public void exitDatetime_function(SQLSelectParserParser.Datetime_functionContext ctx) {
+		walker.handleOneChild(ctx.getRuleIndex());
+	}
+
+	@Override
+	public void exitSnowflake_datetime_add_expression(
+			SQLSelectParserParser.Snowflake_datetime_add_expressionContext ctx) {
+		String functionName = ctx.function.getText();
+		int ruleIndex = ctx.getRuleIndex();
+		Map<String, Object> subMap = walker.getNodeMap(ruleIndex, walker.currentStackLevel(ruleIndex));
+		Map<String, Object> level = buildSnowflakeDatetimePartMetadata(ctx.level);
+		String text = (String) level.get(MUMBLE_DATETIME_PART_TEXT_KEY);
+		if (!DatetimePartRegistry.isSupported(DatetimePartRegistry.Family.ADD_DIFF, text)) {
+			diagnosticService.emitInvalidDatetimePart(functionName.toUpperCase(Locale.ROOT), ctx.level.getStart());
+		}
+
+		Map<String, Object> function = new LinkedHashMap<>();
+		function.put(MUMBLE_FUNCTION_NAME_KEY, functionName);
+		function.put(MUMBLE_DATETIME_LEVEL_KEY, level);
+		function.put(MUMBLE_DATETIME_INCREMENT_KEY,
+				walker.stampPredicandSubstitutionsInValueSubtree(subMap.get("3")));
+		function.put(MUMBLE_VALUE_KEY,
+				walker.stampPredicandSubstitutionsInValueSubtree(subMap.get("4")));
+		subMap.clear();
+		subMap.put(MUMBLE_DATETIME_FUNCTION_KEY, function);
+	}
+
+	@Override
+	public void exitSnowflake_datetime_add_function(
+			SQLSelectParserParser.Snowflake_datetime_add_functionContext ctx) {
+	}
+
+	@Override
+	public void exitSnowflake_datetime_diff_expression(
+			SQLSelectParserParser.Snowflake_datetime_diff_expressionContext ctx) {
+		String functionName = ctx.function.getText();
+		int ruleIndex = ctx.getRuleIndex();
+		Map<String, Object> subMap = walker.getNodeMap(ruleIndex, walker.currentStackLevel(ruleIndex));
+		Map<String, Object> level = buildSnowflakeDatetimePartMetadata(ctx.level);
+		String text = (String) level.get(MUMBLE_DATETIME_PART_TEXT_KEY);
+		if (!DatetimePartRegistry.isSupported(DatetimePartRegistry.Family.ADD_DIFF, text)) {
+			diagnosticService.emitInvalidDatetimePart(functionName.toUpperCase(Locale.ROOT), ctx.level.getStart());
+		}
+
+		Map<String, Object> function = new LinkedHashMap<>();
+		function.put(MUMBLE_FUNCTION_NAME_KEY, functionName);
+		function.put(MUMBLE_DATETIME_LEVEL_KEY, level);
+		function.put(MUMBLE_LEFT_FACTOR_KEY,
+				walker.stampPredicandSubstitutionsInValueSubtree(subMap.get("3")));
+		function.put(MUMBLE_RIGHT_FACTOR_KEY,
+				walker.stampPredicandSubstitutionsInValueSubtree(subMap.get("4")));
+		subMap.clear();
+		subMap.put(MUMBLE_DATETIME_FUNCTION_KEY, function);
+	}
+
+	@Override
+	public void exitSnowflake_datetime_diff_function(
+			SQLSelectParserParser.Snowflake_datetime_diff_functionContext ctx) {
+	}
+
+	@Override
+	public void exitDatetime_part(SQLSelectParserParser.Datetime_partContext ctx) {
+	}
+
+	@Override
+	public void exitSnowflake_datetime_part(SQLSelectParserParser.Snowflake_datetime_partContext ctx) {
+	}
+
+	@Override
 	public void exitExtract_field(SQLSelectParserParser.Extract_fieldContext ctx) {
 		int ruleIndex = ctx.getRuleIndex();
 		walker.handleOneChild(ruleIndex);
@@ -10953,9 +11393,9 @@ public class SqlParseEventWalker extends SQLSelectParserBaseListener {
 		if (sourceObj == null) {
 			sourceObj = subMap.remove("2");
 		}
-
 		subMap.clear();
-		subMap.put(MUMBLE_EXTRACT_KEY, buildExtractMumbleItem(fieldObj, sourceObj, null));
+		subMap.put(MUMBLE_DATETIME_FUNCTION_KEY,
+				buildExtractDatetimeFunction(ctx.getStart().getText(), fieldObj, sourceObj));
 		emitExtractFieldDialectAffinityWarning(ctx.getStart(), normalizeExtractPartText(fieldObj));
 	}
 
@@ -10976,9 +11416,243 @@ public class SqlParseEventWalker extends SQLSelectParserBaseListener {
 		}
 
 		subMap.clear();
-		subMap.put(MUMBLE_EXTRACT_KEY,
-				buildExtractMumbleItem(fieldObj, sourceObj, MUMBLE_EXTRACT_INVOCATION_DATE_PART));
+		subMap.put(MUMBLE_DATETIME_FUNCTION_KEY,
+				buildExtractDatetimeFunction(ctx.getStart().getText(), fieldObj, sourceObj));
 		emitExtractFieldDialectAffinityWarning(ctx.getStart(), normalizeExtractPartText(fieldObj));
+	}
+
+	@Override
+	public void exitSnowflake_date_trunc_expression(
+			SQLSelectParserParser.Snowflake_date_trunc_expressionContext ctx) {
+		String functionName = ctx.function.getText();
+		int ruleIndex = ctx.getRuleIndex();
+		Map<String, Object> subMap = walker.getNodeMap(ruleIndex, walker.currentStackLevel(ruleIndex));
+		subMap.remove(ASTWALKER_RULE_TYPE_KEY);
+		Object levelObj = subMap.remove("level");
+		if (levelObj == null) {
+			levelObj = subMap.remove("1");
+		}
+		Object valueObj = subMap.remove("datetime_value");
+		if (valueObj == null) {
+			valueObj = subMap.remove("2");
+		}
+		if (!DatetimePartRegistry.isSupported(
+				DatetimePartRegistry.Family.TRUNCATION,
+				normalizeExtractPartText(levelObj))) {
+			diagnosticService.emitInvalidDatetimePart(functionName.toUpperCase(Locale.ROOT), ctx.level.getStart());
+		}
+		subMap.clear();
+		subMap.put(MUMBLE_DATETIME_FUNCTION_KEY, buildDatetimeLevelValueFunction(functionName, levelObj, valueObj));
+	}
+
+	@Override
+	public void exitSnowflake_datetime_trunc_expression(
+			SQLSelectParserParser.Snowflake_datetime_trunc_expressionContext ctx) {
+		String functionName = ctx.function.getText();
+		int ruleIndex = ctx.getRuleIndex();
+		Map<String, Object> subMap = walker.getNodeMap(ruleIndex, walker.currentStackLevel(ruleIndex));
+		subMap.remove(ASTWALKER_RULE_TYPE_KEY);
+		Object valueObj = subMap.remove("datetime_value");
+		if (valueObj == null) {
+			valueObj = subMap.remove("1");
+		}
+		Object levelObj = subMap.remove("level");
+		if (levelObj == null) {
+			levelObj = subMap.remove("2");
+		}
+		if (!DatetimePartRegistry.isSupported(
+				DatetimePartRegistry.Family.TRUNCATION,
+				normalizeExtractPartText(levelObj))) {
+			diagnosticService.emitInvalidDatetimePart(functionName.toUpperCase(Locale.ROOT), ctx.level.getStart());
+		}
+		subMap.clear();
+		subMap.put(MUMBLE_DATETIME_FUNCTION_KEY, buildDatetimeLevelValueFunction(functionName, levelObj, valueObj));
+	}
+
+	@Override
+	public void exitSnowflake_time_slice_expression(
+			SQLSelectParserParser.Snowflake_time_slice_expressionContext ctx) {
+		String functionName = ctx.function.getText();
+		int ruleIndex = ctx.getRuleIndex();
+		Map<String, Object> subMap = walker.getNodeMap(ruleIndex, walker.currentStackLevel(ruleIndex));
+		subMap.remove(ASTWALKER_RULE_TYPE_KEY);
+		Object valueObj = subMap.remove("datetime_value");
+		if (valueObj == null) {
+			valueObj = subMap.remove("1");
+		}
+		Object sliceLengthObj = subMap.remove("slice_length");
+		if (sliceLengthObj == null) {
+			sliceLengthObj = subMap.remove("2");
+		}
+		Object levelObj = subMap.remove("level");
+		if (levelObj == null) {
+			levelObj = subMap.remove("3");
+		}
+		Object boundaryObj = subMap.remove("boundary");
+		if (boundaryObj == null) {
+			boundaryObj = subMap.remove("4");
+		}
+		if (!DatetimePartRegistry.isSupported(
+				DatetimePartRegistry.Family.TIME_SLICE,
+				normalizeExtractPartText(levelObj))) {
+			diagnosticService.emitInvalidDatetimePart(functionName.toUpperCase(Locale.ROOT), ctx.level.getStart());
+		}
+		if (boundaryObj != null && !isSupportedSnowflakeTimeSliceBoundary(boundaryObj)) {
+			diagnosticService.emitInvalidDatetimePart(functionName.toUpperCase(Locale.ROOT),
+					ctx.boundary == null ? ctx.getStart() : ctx.boundary.getStart());
+		}
+		Map<String, Object> function = new LinkedHashMap<>();
+		function.put(MUMBLE_FUNCTION_NAME_KEY, functionName);
+		function.put(MUMBLE_VALUE_KEY, walker.stampPredicandSubstitutionsInValueSubtree(liftExtractSourceNode(valueObj)));
+		function.put(MUMBLE_DATETIME_SLICE_LENGTH_KEY,
+				walker.stampPredicandSubstitutionsInValueSubtree(liftExtractSourceNode(sliceLengthObj)));
+		function.put(MUMBLE_DATETIME_LEVEL_KEY, buildDatetimeMetadata(levelObj, true));
+		if (boundaryObj != null) {
+			function.put(MUMBLE_DATETIME_BOUNDARY_KEY, buildDatetimeMetadata(boundaryObj, false));
+		}
+		subMap.clear();
+		subMap.put(MUMBLE_DATETIME_FUNCTION_KEY, function);
+	}
+
+	@Override
+	public void exitSnowflake_day_boundary_expression(
+			SQLSelectParserParser.Snowflake_day_boundary_expressionContext ctx) {
+		walker.handleOneChild(ctx.getRuleIndex());
+	}
+
+	@Override
+	public void exitSnowflake_last_day_expression(
+			SQLSelectParserParser.Snowflake_last_day_expressionContext ctx) {
+		String functionName = ctx.function.getText();
+		int ruleIndex = ctx.getRuleIndex();
+		Map<String, Object> subMap = walker.getNodeMap(ruleIndex, walker.currentStackLevel(ruleIndex));
+		subMap.remove(ASTWALKER_RULE_TYPE_KEY);
+		Object valueObj = subMap.remove("datetime_value");
+		if (valueObj == null) {
+			valueObj = subMap.remove("1");
+		}
+		Object levelObj = subMap.remove("level");
+		if (levelObj == null) {
+			levelObj = subMap.remove("2");
+		}
+		if (levelObj == null) {
+			levelObj = subMap.remove("3");
+		}
+		Map<String, Object> function = new LinkedHashMap<>();
+		function.put(MUMBLE_FUNCTION_NAME_KEY, functionName);
+		function.put(MUMBLE_VALUE_KEY, walker.stampPredicandSubstitutionsInValueSubtree(liftExtractSourceNode(valueObj)));
+		if (levelObj != null) {
+			if (!DatetimePartRegistry.isSupported(
+					DatetimePartRegistry.Family.LAST_DAY,
+					normalizeExtractPartText(levelObj))) {
+				diagnosticService.emitInvalidDatetimePart(functionName.toUpperCase(Locale.ROOT), ctx.level.getStart());
+			}
+			function.put(MUMBLE_DATETIME_LEVEL_KEY, buildDatetimeMetadata(levelObj, true));
+		}
+		subMap.clear();
+		subMap.put(MUMBLE_DATETIME_FUNCTION_KEY, function);
+	}
+
+	@Override
+	public void exitSnowflake_next_day_expression(
+			SQLSelectParserParser.Snowflake_next_day_expressionContext ctx) {
+		exitSnowflakeWeekdayBoundaryExpression(ctx.function.getText(), ctx.getRuleIndex(),
+				ctx.weekday == null ? null : ctx.weekday.getStart(), ctx.getStart());
+	}
+
+	@Override
+	public void exitSnowflake_previous_day_expression(
+			SQLSelectParserParser.Snowflake_previous_day_expressionContext ctx) {
+		exitSnowflakeWeekdayBoundaryExpression(ctx.function.getText(), ctx.getRuleIndex(),
+				ctx.weekday == null ? null : ctx.weekday.getStart(), ctx.getStart());
+	}
+
+	private void exitSnowflakeWeekdayBoundaryExpression(
+			String functionName,
+			int ruleIndex,
+			Token weekdayToken,
+			Token fallbackToken) {
+		Map<String, Object> subMap = walker.getNodeMap(ruleIndex, walker.currentStackLevel(ruleIndex));
+		subMap.remove(ASTWALKER_RULE_TYPE_KEY);
+		Object valueObj = subMap.remove("datetime_value");
+		if (valueObj == null) {
+			valueObj = subMap.remove("1");
+		}
+		Object weekdayObj = subMap.remove("weekday");
+		if (weekdayObj == null) {
+			weekdayObj = subMap.remove("2");
+		}
+		if (!isSupportedSnowflakeWeekday(weekdayObj)) {
+			diagnosticService.emitInvalidDatetimePart(functionName.toUpperCase(Locale.ROOT),
+					weekdayToken == null ? fallbackToken : weekdayToken);
+		}
+		Map<String, Object> function = new LinkedHashMap<>();
+		function.put(MUMBLE_FUNCTION_NAME_KEY, functionName);
+		function.put(MUMBLE_VALUE_KEY, walker.stampPredicandSubstitutionsInValueSubtree(liftExtractSourceNode(valueObj)));
+		function.put(MUMBLE_DATETIME_WEEKDAY_KEY, buildDatetimeMetadata(weekdayObj, false));
+		subMap.clear();
+		subMap.put(MUMBLE_DATETIME_FUNCTION_KEY, function);
+	}
+
+	private boolean isSupportedSnowflakeTimeSliceBoundary(Object boundaryObj) {
+		String text = normalizeExtractPartText(boundaryObj);
+		return SnowflakeDatetimeValueRegistry.isSupportedTimeSliceBoundary(text);
+	}
+
+	private boolean isSupportedSnowflakeWeekday(Object weekdayObj) {
+		String text = normalizeExtractPartText(weekdayObj);
+		return SnowflakeDatetimeValueRegistry.isSupportedWeekday(text);
+	}
+
+	private Map<String, Object> buildExtractDatetimeFunction(String functionName, Object fieldObj, Object sourceObj) {
+		Map<String, Object> function = new LinkedHashMap<>();
+		function.put(MUMBLE_FUNCTION_NAME_KEY, functionName);
+		function.put(MUMBLE_EXTRACT_PART_FORM_KEY, classifyExtractPartForm(fieldObj));
+		function.put(MUMBLE_EXTRACT_PART_KEY, normalizeExtractPartText(fieldObj));
+		Object liftedSource = liftExtractSourceNode(sourceObj);
+		attachExtractSource(function, walker.stampPredicandSubstitutionsInValueSubtree(liftedSource));
+		return function;
+	}
+
+	private Map<String, Object> buildDatetimeLevelValueFunction(String functionName, Object fieldObj, Object sourceObj) {
+		Map<String, Object> function = new LinkedHashMap<>();
+		function.put(MUMBLE_FUNCTION_NAME_KEY, functionName);
+		function.put(MUMBLE_DATETIME_LEVEL_KEY, buildDatetimeMetadata(fieldObj, true));
+		Object liftedSource = liftExtractSourceNode(sourceObj);
+		function.put(MUMBLE_VALUE_KEY, walker.stampPredicandSubstitutionsInValueSubtree(liftedSource));
+		return function;
+	}
+
+	private Map<String, Object> buildDatetimeMetadata(Object metadataObj, boolean canonicalizeAsPart) {
+		Map<String, Object> metadata = new LinkedHashMap<>();
+		String text = normalizeExtractPartText(metadataObj);
+		String canonicalText = text == null ? null : text.toUpperCase(Locale.ROOT);
+		metadata.put(MUMBLE_DATETIME_PART_CANONICAL_KEY,
+				canonicalizeAsPart && text != null ? DatetimePartRegistry.canonicalize(text) : canonicalText);
+		metadata.put(MUMBLE_DATETIME_PART_TEXT_KEY, text);
+		metadata.put(MUMBLE_DATETIME_PART_FORM_KEY, classifyExtractPartForm(metadataObj));
+		return metadata;
+	}
+
+	private static Map<String, Object> buildSnowflakeDatetimePartMetadata(
+			SQLSelectParserParser.Datetime_partContext ctx) {
+		Map<String, Object> metadata = new LinkedHashMap<>();
+		String raw = ctx.getText();
+		String text = normalizeExtractPartText(raw);
+		String form;
+		if (ctx.character_literal() != null) {
+			form = MUMBLE_EXTRACT_PART_FORM_STRING;
+		} else if (isDoubleQuotedSqlText(raw)) {
+			form = MUMBLE_EXTRACT_PART_FORM_QUOTED_IDENTIFIER;
+		} else if (ctx.identifier() != null) {
+			form = MUMBLE_EXTRACT_PART_FORM_IDENTIFIER;
+		} else {
+			form = MUMBLE_EXTRACT_PART_FORM_KEYWORD;
+		}
+		metadata.put(MUMBLE_DATETIME_PART_CANONICAL_KEY, DatetimePartRegistry.canonicalize(text));
+		metadata.put(MUMBLE_DATETIME_PART_TEXT_KEY, text);
+		metadata.put(MUMBLE_DATETIME_PART_FORM_KEY, form);
+		return metadata;
 	}
 
 	private void emitExtractFieldDialectAffinityWarning(Token anchor, String part) {
@@ -10998,92 +11672,6 @@ public class SqlParseEventWalker extends SQLSelectParserBaseListener {
 	}
 
 	@SuppressWarnings("unchecked")
-	private void maybeEmitExtractDatetimeCommaFormDialectDiagnostics(Token anchor, Object functionObj) {
-		if (!(functionObj instanceof Map)) {
-			return;
-		}
-		Map<String, Object> function = (Map<String, Object>) functionObj;
-		String functionName = (String) function.get(MUMBLE_FUNCTION_NAME_KEY);
-		if (functionName == null) {
-			return;
-		}
-		if (!functionName.equalsIgnoreCase("EXTRACT") && !functionName.equalsIgnoreCase("DATE_PART")) {
-			return;
-		}
-		Object parametersObj = function.get(MUMBLE_PARAMETERS_KEY);
-		if (!(parametersObj instanceof Map)) {
-			return;
-		}
-		Map<String, Object> parameters = (Map<String, Object>) parametersObj;
-		String part = resolveExtractPartFromCommaFormArgument(parameters.get("1"));
-		if (part == null || part.isBlank()) {
-			return;
-		}
-		emitExtractFieldDialectAffinityWarning(anchor, part);
-	}
-
-	@SuppressWarnings("unchecked")
-	private static String resolveExtractPartFromCommaFormArgument(Object firstArg) {
-		if (firstArg == null) {
-			return null;
-		}
-		if (firstArg instanceof String) {
-			return normalizeExtractPartText(firstArg);
-		}
-		if (!(firstArg instanceof Map)) {
-			return null;
-		}
-		Map<String, Object> map = (Map<String, Object>) firstArg;
-		Object literal = map.get(MUMBLE_LITERAL_KEY);
-		if (literal != null) {
-			return normalizeExtractPartText(literal.toString());
-		}
-		Object columnObj = map.get(MUMBLE_COLUMN_KEY);
-		if (columnObj instanceof Map) {
-			Object name = ((Map<String, Object>) columnObj).get(MUMBLE_NAME_KEY);
-			if (name != null) {
-				return normalizeExtractPartText(name.toString());
-			}
-		}
-		return normalizeExtractPartText(firstArg);
-	}
-
-	private Map<String, Object> buildExtractMumbleItem(Object fieldObj, Object sourceObj, String invocation) {
-		Map<String, Object> item = new HashMap<String, Object>();
-		item.put(MUMBLE_EXTRACT_PART_KEY, normalizeExtractPartText(fieldObj));
-		item.put(MUMBLE_EXTRACT_PART_FORM_KEY, classifyExtractPartForm(fieldObj));
-		if (invocation != null) {
-			item.put(MUMBLE_EXTRACT_INVOCATION_KEY, invocation);
-		}
-		Object liftedSource = liftExtractSourceNode(sourceObj);
-		liftedSource = stampPredicandSubstitutionsInExtractSource(liftedSource);
-		attachExtractSource(item, liftedSource);
-		return item;
-	}
-
-	@SuppressWarnings("unchecked")
-	private Object stampPredicandSubstitutionsInExtractSource(Object node) {
-		node = walker.stampPredicandSubstitutionsInValueSubtree(node);
-		if (!(node instanceof Map)) {
-			return node;
-		}
-		Map<String, Object> map = (Map<String, Object>) node;
-		if (map.containsKey(MUMBLE_EXTRACT_KEY)) {
-			Map<String, Object> extract = (Map<String, Object>) map.get(MUMBLE_EXTRACT_KEY);
-			Object source = extract.get(MUMBLE_EXTRACT_SOURCE_KEY);
-			extract.put(MUMBLE_EXTRACT_SOURCE_KEY, stampPredicandSubstitutionsInExtractSource(source));
-			map.put(MUMBLE_EXTRACT_KEY, extract);
-		}
-		if (map.containsKey(MUMBLE_FUNCTION_KEY)) {
-			Map<String, Object> function = (Map<String, Object>) map.get(MUMBLE_FUNCTION_KEY);
-			Object value = function.get(MUMBLE_VALUE_KEY);
-			function.put(MUMBLE_VALUE_KEY, stampPredicandSubstitutionsInExtractSource(value));
-			map.put(MUMBLE_FUNCTION_KEY, function);
-		}
-		return map;
-	}
-
-	@SuppressWarnings("unchecked")
 	private static void attachExtractSource(Map<String, Object> extractItem, Object sourceObj) {
 		if (!(sourceObj instanceof Map)) {
 			extractItem.put(MUMBLE_EXTRACT_SOURCE_KEY, sourceObj);
@@ -11091,10 +11679,10 @@ public class SqlParseEventWalker extends SQLSelectParserBaseListener {
 		}
 		Map<String, Object> sourceMap = (Map<String, Object>) sourceObj;
 		Object sourceType = sourceMap.remove(MUMBLE_EXTRACT_SOURCE_TYPE_KEY);
-		extractItem.put(MUMBLE_EXTRACT_SOURCE_KEY, sourceMap);
 		if (sourceType != null) {
 			extractItem.put(MUMBLE_EXTRACT_SOURCE_TYPE_KEY, sourceType);
 		}
+		extractItem.put(MUMBLE_EXTRACT_SOURCE_KEY, sourceMap);
 	}
 
 	private static void populateTypedDatetimeLiteralSourceMap(Map<String, Object> subMap, String sourceType,
@@ -11200,17 +11788,34 @@ public class SqlParseEventWalker extends SQLSelectParserBaseListener {
 		}
 		raw = raw.trim();
 		if (raw.length() >= 2 && raw.charAt(0) == '\'' && raw.charAt(raw.length() - 1) == '\'') {
-			raw = raw.substring(1, raw.length() - 1);
+			return raw.substring(1, raw.length() - 1).replace("''", "'");
+		}
+		if (isDoubleQuotedSqlText(raw)) {
+			return raw.substring(1, raw.length() - 1).replace("\"\"", "\"");
 		}
 		return raw;
 	}
 
 	private static String classifyExtractPartForm(Object fieldObj) {
 		String raw = extractExtractFieldRawText(fieldObj);
-		if (raw != null && raw.trim().length() >= 2 && raw.trim().charAt(0) == '\'') {
+		if (raw == null) {
+			return MUMBLE_EXTRACT_PART_FORM_KEYWORD;
+		}
+		raw = raw.trim();
+		if (raw.length() >= 2 && raw.charAt(0) == '\'') {
 			return MUMBLE_EXTRACT_PART_FORM_STRING;
 		}
+		if (isDoubleQuotedSqlText(raw)) {
+			return MUMBLE_EXTRACT_PART_FORM_QUOTED_IDENTIFIER;
+		}
 		return MUMBLE_EXTRACT_PART_FORM_KEYWORD;
+	}
+
+	private static boolean isDoubleQuotedSqlText(String raw) {
+		return raw != null
+				&& raw.length() >= 2
+				&& raw.charAt(0) == '"'
+				&& raw.charAt(raw.length() - 1) == '"';
 	}
 
 	private static String extractExtractFieldRawText(Object fieldObj) {
@@ -11447,6 +12052,314 @@ public class SqlParseEventWalker extends SQLSelectParserBaseListener {
 		}
 	}
 
+	@Override
+	public void exitArray_set_binary_function( SQLSelectParserParser.Array_set_binary_functionContext ctx) {
+		int ruleIndex = ctx.getRuleIndex();
+		Integer stackLevel = walker.currentStackLevel(ruleIndex);
+		Map<String, Object> subMap = walker.getNodeMap(ruleIndex, stackLevel);
+		Object type = subMap.remove(ASTWALKER_RULE_TYPE_KEY);
+
+		Map<String, Object> item = new HashMap<String, Object>();
+		Map<String, Object> params = new HashMap<String, Object>();
+
+		if (subMap.size() == 3) {
+			item.put(MUMBLE_FUNCTION_NAME_KEY, subMap.remove("1"));
+			Object leftArg = subMap.remove("2");
+			Object rightArg = subMap.remove("3");
+			if (leftArg instanceof Map<?, ?> leftArgMap) {
+				leftArg = walker.stampSubstitutionVariableFromContext(
+						(Map<String, Object>) leftArgMap,
+						ctx.left_operand);
+			}
+			if (rightArg instanceof Map<?, ?> rightArgMap) {
+				rightArg = walker.stampSubstitutionVariableFromContext(
+						(Map<String, Object>) rightArgMap,
+						ctx.right_operand);
+			}
+			params.put("1", leftArg);
+			params.put("2", rightArg);
+			item.put(MUMBLE_PARAMETERS_KEY, params);
+			subMap.put(MUMBLE_FUNCTION_KEY, item);
+		} else {
+			// Wrong number of entries
+		}
+
+		maybeRecordSnowflakeSetFunctionAffinity(ctx.getStart(), item.get(MUMBLE_FUNCTION_NAME_KEY));
+	}
+
+	@Override
+	public void exitArray_mutator_function( SQLSelectParserParser.Array_mutator_functionContext ctx) {
+		int ruleIndex = ctx.getRuleIndex();
+		Integer stackLevel = walker.currentStackLevel(ruleIndex);
+		Map<String, Object> subMap = walker.getNodeMap(ruleIndex, stackLevel);
+		Object type = subMap.remove(ASTWALKER_RULE_TYPE_KEY);
+
+		Map<String, Object> item = new HashMap<String, Object>();
+		Map<String, Object> params = new HashMap<String, Object>();
+
+		if (subMap.size() == 3 || subMap.size() == 4) {
+			item.put(MUMBLE_FUNCTION_NAME_KEY, subMap.remove("1"));
+			Object firstArg = subMap.remove("2");
+			Object secondArg = subMap.remove("3");
+			if (firstArg instanceof Map<?, ?> firstArgMap) {
+				firstArg = walker.stampSubstitutionVariableFromContext(
+						(Map<String, Object>) firstArgMap,
+						ctx.first_operand);
+			}
+			if (secondArg instanceof Map<?, ?> secondArgMap) {
+				secondArg = walker.stampSubstitutionVariableFromContext(
+						(Map<String, Object>) secondArgMap,
+						ctx.second_operand);
+			}
+			params.put("1", firstArg);
+			params.put("2", secondArg);
+			if (subMap.size() == 1) {
+				Object thirdArg = subMap.remove("4");
+				if (thirdArg instanceof Map<?, ?> thirdArgMap) {
+					thirdArg = walker.stampSubstitutionVariableFromContext(
+							(Map<String, Object>) thirdArgMap,
+							ctx.third_operand);
+				}
+				params.put("3", thirdArg);
+			}
+			item.put(MUMBLE_PARAMETERS_KEY, params);
+			subMap.put(MUMBLE_FUNCTION_KEY, item);
+		} else {
+			// Wrong number of entries
+		}
+
+		maybeRecordSnowflakeSetFunctionAffinity(ctx.getStart(), item.get(MUMBLE_FUNCTION_NAME_KEY));
+	}
+
+	@Override
+	public void exitArray_transform_function( SQLSelectParserParser.Array_transform_functionContext ctx) {
+		int ruleIndex = ctx.getRuleIndex();
+		Integer stackLevel = walker.currentStackLevel(ruleIndex);
+		Map<String, Object> subMap = walker.getNodeMap(ruleIndex, stackLevel);
+		Object type = subMap.remove(ASTWALKER_RULE_TYPE_KEY);
+
+		Map<String, Object> item = new HashMap<String, Object>();
+		Map<String, Object> params = new HashMap<String, Object>();
+
+		if (subMap.size() == 3 || subMap.size() == 4) {
+			item.put(MUMBLE_FUNCTION_NAME_KEY, subMap.remove("1"));
+			Object firstArg = subMap.remove("2");
+			Object secondArg = subMap.remove("3");
+			if (firstArg instanceof Map<?, ?> firstArgMap) {
+				firstArg = walker.stampSubstitutionVariableFromContext(
+						(Map<String, Object>) firstArgMap,
+						ctx.first_operand);
+			}
+			if (secondArg instanceof Map<?, ?> secondArgMap) {
+				secondArg = walker.stampSubstitutionVariableFromContext(
+						(Map<String, Object>) secondArgMap,
+						ctx.second_operand);
+			}
+			params.put("1", firstArg);
+			params.put("2", secondArg);
+			if (subMap.size() == 1) {
+				Object thirdArg = subMap.remove("4");
+				if (thirdArg instanceof Map<?, ?> thirdArgMap) {
+					thirdArg = walker.stampSubstitutionVariableFromContext(
+							(Map<String, Object>) thirdArgMap,
+							ctx.third_operand);
+				}
+				params.put("3", thirdArg);
+			}
+			item.put(MUMBLE_PARAMETERS_KEY, params);
+			subMap.put(MUMBLE_FUNCTION_KEY, item);
+		} else {
+			// Wrong number of entries
+		}
+
+		maybeRecordSnowflakeSetFunctionAffinity(ctx.getStart(), item.get(MUMBLE_FUNCTION_NAME_KEY));
+	}
+
+	@Override
+	public void exitLambda_parameter(SQLSelectParserParser.Lambda_parameterContext ctx) {
+		Map<String, Object> subMap = walker.getNodeMap(ctx.getRuleIndex(),
+				walker.currentStackLevel(ctx.getRuleIndex()));
+		Object dataType = subMap.get("2");
+		subMap.clear();
+		subMap.put(MUMBLE_NAME_KEY, ctx.name.getText());
+		if (ctx.data_type() != null) {
+			subMap.put("data_type", dataType);
+		}
+	}
+
+	@Override
+	public void exitUnary_lambda_expression(SQLSelectParserParser.Unary_lambda_expressionContext ctx) {
+		collectLambdaExpression(ctx, ctx.body);
+	}
+
+	@Override
+	public void exitReduce_lambda_expression(SQLSelectParserParser.Reduce_lambda_expressionContext ctx) {
+		collectLambdaExpression(ctx, ctx.body);
+	}
+
+	private void collectLambdaExpression(
+			ParserRuleContext ctx, SQLSelectParserParser.Value_expressionContext bodyContext) {
+		Map<String, Object> subMap = walker.getNodeMap(ctx.getRuleIndex(),
+				walker.currentStackLevel(ctx.getRuleIndex()));
+		int parameterCount = ctx.getRuleContexts(SQLSelectParserParser.Lambda_parameterContext.class).size();
+		Map<String, Object> parameters = new LinkedHashMap<>();
+		for (int i = 1; i <= parameterCount; i++) {
+			parameters.put(Integer.toString(i), subMap.get(Integer.toString(i)));
+		}
+		Object body = subMap.get(Integer.toString(parameterCount + 1));
+		if (body instanceof Map<?, ?> bodyMap) {
+			body = walker.stampSubstitutionVariableFromContext((Map<String, Object>) bodyMap, bodyContext);
+		}
+		Map<String, Object> lambda = new LinkedHashMap<>();
+		lambda.put(MUMBLE_PARAMETERS_KEY, parameters);
+		lambda.put("body", body);
+		subMap.clear();
+		subMap.put("lambda", lambda);
+	}
+
+	@Override
+	public void exitArray_higher_order_function(SQLSelectParserParser.Array_higher_order_functionContext ctx) {
+		Map<String, Object> subMap = walker.getNodeMap(ctx.getRuleIndex(),
+				walker.currentStackLevel(ctx.getRuleIndex()));
+		subMap.remove(ASTWALKER_RULE_TYPE_KEY);
+		Map<String, Object> parameters = new LinkedHashMap<>();
+		int count = ctx.initial_value == null ? 2 : 3;
+		for (int i = 1; i <= count; i++) {
+			Object argument = subMap.get(Integer.toString(i));
+			if (argument instanceof Map<?, ?> argumentMap) {
+				ParserRuleContext argumentContext = i == 1 ? ctx.array_operand
+						: i == 2 && ctx.initial_value != null ? ctx.initial_value : ctx;
+				argument = walker.stampSubstitutionVariableFromContext(
+						(Map<String, Object>) argumentMap, argumentContext);
+			}
+			parameters.put(Integer.toString(i), argument);
+		}
+		Map<String, Object> function = new HashMap<>();
+		function.put(MUMBLE_FUNCTION_NAME_KEY, ctx.function.getText());
+		function.put(MUMBLE_PARAMETERS_KEY, parameters);
+		subMap.clear();
+		subMap.put(MUMBLE_FUNCTION_KEY, function);
+		maybeRecordSnowflakeSetFunctionAffinity(ctx.function, ctx.function.getText());
+	}
+
+	@Override
+	public void exitArray_unary_transform_function(SQLSelectParserParser.Array_unary_transform_functionContext ctx) {
+		int ruleIndex = ctx.getRuleIndex();
+		Integer stackLevel = walker.currentStackLevel(ruleIndex);
+		Map<String, Object> subMap = walker.getNodeMap(ruleIndex, stackLevel);
+		subMap.remove(ASTWALKER_RULE_TYPE_KEY);
+
+		Map<String, Object> item = new HashMap<String, Object>();
+		Map<String, Object> params = new HashMap<String, Object>();
+
+		if (subMap.size() == 2) {
+			item.put(MUMBLE_FUNCTION_NAME_KEY, subMap.remove("1"));
+			Object arg = subMap.remove("2");
+			if (arg instanceof Map<?, ?> argMap) {
+				arg = walker.stampSubstitutionVariableFromContext((Map<String, Object>) argMap, ctx.operand);
+			}
+			params.put("1", arg);
+			item.put(MUMBLE_PARAMETERS_KEY, params);
+			subMap.put(MUMBLE_FUNCTION_KEY, item);
+		}
+
+		maybeRecordSnowflakeSetFunctionAffinity(ctx.getStart(), item.get(MUMBLE_FUNCTION_NAME_KEY));
+	}
+
+	@Override
+	public void exitArray_conversion_seed_function(SQLSelectParserParser.Array_conversion_seed_functionContext ctx) {
+		int ruleIndex = ctx.getRuleIndex();
+		Integer stackLevel = walker.currentStackLevel(ruleIndex);
+		Map<String, Object> subMap = walker.getNodeMap(ruleIndex, stackLevel);
+		subMap.remove(ASTWALKER_RULE_TYPE_KEY);
+
+		Map<String, Object> item = new HashMap<String, Object>();
+		if (subMap.size() == 2) {
+			Object functionName = subMap.remove("1");
+			if (ctx.function.getStart().getType() == SQLSelectParserParser.SPLIT) {
+				// Preserve SPLIT's published AST ordering from the generic routine path.
+				item.putAll(Map.of(MUMBLE_FUNCTION_NAME_KEY, functionName));
+			} else {
+				item.put(MUMBLE_FUNCTION_NAME_KEY, functionName);
+			}
+			Object argumentNode = subMap.remove("2");
+			if (argumentNode instanceof Map<?, ?> argumentMap) {
+				Map<String, Object> argsMap = (Map<String, Object>) argumentMap;
+				Object argsType = argsMap.remove(ASTWALKER_RULE_TYPE_KEY);
+				item.put(MUMBLE_PARAMETERS_KEY, argsMap.remove(argsType.toString()));
+				subMap.put(MUMBLE_FUNCTION_KEY, item);
+			}
+		}
+
+		maybeRecordSnowflakeSetFunctionAffinity(ctx.getStart(), item.get(MUMBLE_FUNCTION_NAME_KEY));
+	}
+
+	@Override
+	public void exitArray_range_seed_function(SQLSelectParserParser.Array_range_seed_functionContext ctx) {
+		int ruleIndex = ctx.getRuleIndex();
+		Integer stackLevel = walker.currentStackLevel(ruleIndex);
+		Map<String, Object> subMap = walker.getNodeMap(ruleIndex, stackLevel);
+		subMap.remove(ASTWALKER_RULE_TYPE_KEY);
+
+		Map<String, Object> item = new HashMap<String, Object>();
+		if (subMap.size() == 2) {
+			item.put(MUMBLE_FUNCTION_NAME_KEY, subMap.remove("1"));
+			Object argumentNode = subMap.remove("2");
+			if (argumentNode instanceof Map<?, ?> argumentMap) {
+				Map<String, Object> argsMap = (Map<String, Object>) argumentMap;
+				Object argsType = argsMap.remove(ASTWALKER_RULE_TYPE_KEY);
+				item.put(MUMBLE_PARAMETERS_KEY, argsMap.remove(argsType.toString()));
+				subMap.put(MUMBLE_FUNCTION_KEY, item);
+			}
+		}
+
+		maybeRecordSnowflakeSetFunctionAffinity(ctx.getStart(), item.get(MUMBLE_FUNCTION_NAME_KEY));
+	}
+
+	@Override
+	public void exitArray_position_seed_function(SQLSelectParserParser.Array_position_seed_functionContext ctx) {
+		int ruleIndex = ctx.getRuleIndex();
+		Integer stackLevel = walker.currentStackLevel(ruleIndex);
+		Map<String, Object> subMap = walker.getNodeMap(ruleIndex, stackLevel);
+		subMap.remove(ASTWALKER_RULE_TYPE_KEY);
+
+		Map<String, Object> item = new HashMap<String, Object>();
+		if (subMap.size() == 2) {
+			item.put(MUMBLE_FUNCTION_NAME_KEY, subMap.remove("1"));
+			Object argumentNode = subMap.remove("2");
+			if (argumentNode instanceof Map<?, ?> argumentMap) {
+				Map<String, Object> argsMap = (Map<String, Object>) argumentMap;
+				Object argsType = argsMap.remove(ASTWALKER_RULE_TYPE_KEY);
+				item.put(MUMBLE_PARAMETERS_KEY, argsMap.remove(argsType.toString()));
+				subMap.put(MUMBLE_FUNCTION_KEY, item);
+			}
+		}
+
+		maybeRecordSnowflakeSetFunctionAffinity(ctx.getStart(), item.get(MUMBLE_FUNCTION_NAME_KEY));
+	}
+
+	@Override
+	public void exitArray_zip_seed_function(SQLSelectParserParser.Array_zip_seed_functionContext ctx) {
+		int ruleIndex = ctx.getRuleIndex();
+		Integer stackLevel = walker.currentStackLevel(ruleIndex);
+		Map<String, Object> subMap = walker.getNodeMap(ruleIndex, stackLevel);
+		subMap.remove(ASTWALKER_RULE_TYPE_KEY);
+
+		Map<String, Object> item = new HashMap<String, Object>();
+		if (subMap.size() == 2) {
+			item.put(MUMBLE_FUNCTION_NAME_KEY, subMap.remove("1"));
+			Object argumentNode = subMap.remove("2");
+			if (argumentNode instanceof Map<?, ?> argumentMap) {
+				Map<String, Object> argsMap = (Map<String, Object>) argumentMap;
+				Object argsType = argsMap.remove(ASTWALKER_RULE_TYPE_KEY);
+				item.put(MUMBLE_PARAMETERS_KEY, argsMap.remove(argsType.toString()));
+				subMap.put(MUMBLE_FUNCTION_KEY, item);
+			}
+		}
+
+		maybeRecordSnowflakeSetFunctionAffinity(ctx.getStart(), item.get(MUMBLE_FUNCTION_NAME_KEY));
+	}
+
 	
 	@Override
 	public void exitRoutine_invocation( SQLSelectParserParser.Routine_invocationContext ctx) {
@@ -11462,16 +12375,86 @@ public class SqlParseEventWalker extends SQLSelectParserBaseListener {
 		Map<String, Object> item = new HashMap<String, Object>();
 
 		if (subMap.size() == 2) {
-			item.putAll((Map<? extends String, ? extends Object>) subMap.remove("1"));
-			subMap = (Map<String, Object>) subMap.remove("2");
+			Object functionNameNode = subMap.remove("1");
+			Object argumentNode = subMap.remove("2");
+			if (!(functionNameNode instanceof Map<?, ?> functionNameMap)
+					|| !(argumentNode instanceof Map<?, ?> argumentMap)) {
+				walker.addToParent(parentRuleIndex, parentStackLevel, subMap);
+				return;
+			}
+			item.putAll((Map<? extends String, ? extends Object>) functionNameMap);
+			subMap = (Map<String, Object>) argumentMap;
 			type = subMap.remove(ASTWALKER_RULE_TYPE_KEY);
 			item.put(MUMBLE_PARAMETERS_KEY, subMap.remove(type.toString()));
 			subMap.put(MUMBLE_FUNCTION_KEY, item);
 		} else {
 			// Wrong number of entries
 		}
-		maybeEmitExtractDatetimeCommaFormDialectDiagnostics(ctx.getStart(), subMap.get(MUMBLE_FUNCTION_KEY));
+		maybePromoteRoutineInvocationToDatetimeFunction(ctx.getStart(), subMap);
 		walker.addToParent(parentRuleIndex, parentStackLevel, subMap);
+	}
+
+	@SuppressWarnings("unchecked")
+	private void maybePromoteRoutineInvocationToDatetimeFunction(Token anchor, Map<String, Object> subMap) {
+		Object functionObj = subMap.get(MUMBLE_FUNCTION_KEY);
+		if (!(functionObj instanceof Map)) {
+			return;
+		}
+		Map<String, Object> function = (Map<String, Object>) functionObj;
+		if (function.containsKey(MUMBLE_SCHEMA_KEY)) {
+			return;
+		}
+		Object functionNameObj = function.get(MUMBLE_FUNCTION_NAME_KEY);
+		if (!(functionNameObj instanceof String)) {
+			return;
+		}
+		String functionName = (String) functionNameObj;
+		if (anchor != null && SnowflakeRoutineDialectRegistry.isSnowflakeDialectRoutine(functionName)) {
+			recordStatementDialectGrammarHit(
+					SqlGrammarDialect.SNOWFLAKE,
+					anchor.getLine(),
+					anchor.getCharPositionInLine(),
+					"routine '" + functionName + "'");
+		}
+		Object parametersObj = function.get(MUMBLE_PARAMETERS_KEY);
+		if (!(parametersObj instanceof Map)) {
+			return;
+		}
+		Map<String, Object> parameters = (Map<String, Object>) parametersObj;
+		Object arg1 = parameters.get("1");
+		Object arg2 = parameters.get("2");
+		if (arg1 == null || arg2 == null || parameters.size() != 2) {
+			return;
+		}
+
+		String lower = functionName.toLowerCase(Locale.ROOT);
+		if (lower.equals("extract") || lower.equals("date_part")) {
+			subMap.remove(MUMBLE_FUNCTION_KEY);
+			subMap.put(MUMBLE_DATETIME_FUNCTION_KEY, buildExtractDatetimeFunction(functionName, arg1, arg2));
+			emitExtractFieldDialectAffinityWarning(anchor, normalizeExtractPartText(arg1));
+			return;
+		}
+
+		if (lower.equals("date_trunc")) {
+			if (!DatetimePartRegistry.isSupported(
+					DatetimePartRegistry.Family.TRUNCATION,
+					normalizeExtractPartText(arg1))) {
+				diagnosticService.emitInvalidDatetimePart(functionName.toUpperCase(Locale.ROOT), anchor);
+			}
+			subMap.remove(MUMBLE_FUNCTION_KEY);
+			subMap.put(MUMBLE_DATETIME_FUNCTION_KEY, buildDatetimeLevelValueFunction(functionName, arg1, arg2));
+			return;
+		}
+
+		if (lower.equals("trunc") || lower.equals("truncate")) {
+			if (!DatetimePartRegistry.isSupported(
+					DatetimePartRegistry.Family.TRUNCATION,
+					normalizeExtractPartText(arg2))) {
+				return;
+			}
+			subMap.remove(MUMBLE_FUNCTION_KEY);
+			subMap.put(MUMBLE_DATETIME_FUNCTION_KEY, buildDatetimeLevelValueFunction(functionName, arg2, arg1));
+		}
 	}
 
 	@Override
@@ -11517,26 +12500,33 @@ public class SqlParseEventWalker extends SQLSelectParserBaseListener {
 			Boolean doNotSkip = true;
 
 			if (subMap.size() == 1) {
-				// Get first item, record if it is a Substitution Variable by
-				// adding the Substitution List
-				valueExpression = walker.stampSubstitutionVariableFromContext((Map<String, Object>) subMap.remove("1"), ctx);
+				Object firstValue = subMap.remove("1");
+				if (!(firstValue instanceof Map<?, ?> firstValueMap)) {
+					doNotSkip = false;
+				} else {
+					// Get first item, record if it is a Substitution Variable by
+					// adding the Substitution List
+					valueExpression = walker.stampSubstitutionVariableFromContext((Map<String, Object>) firstValueMap, ctx);
+				}
 
 				// Get Value Expression entry
-				HashMap<String, Object> node = (HashMap<String, Object>) valueExpression.get(MUMBLE_COLUMN_KEY);
-				if (node == null)
-					node = (HashMap<String, Object>) valueExpression.get(MUMBLE_SUBSTITUTION_KEY);
-				if (node != null) {
-					if (node.containsKey(MUMBLE_TABLE_REF_KEY))
-						// Value is associated with a table
-						tableRef = (String) node.get(MUMBLE_TABLE_REF_KEY);
-					if (node.containsKey(MUMBLE_NAME_KEY))
-						// Value Expression is a column or substitution, use its
-						// name
-						name = (String) node.get(MUMBLE_NAME_KEY);
-					else if (node.containsKey(MUMBLE_SUBSTITUTION_KEY))
-						// then Value Expression is a COLUMN Substitution
-						// Variable, get the variable's name
-						name = (String) ((HashMap<String, Object>) node.get(MUMBLE_SUBSTITUTION_KEY)).get("name");
+				if (valueExpression != null) {
+					HashMap<String, Object> node = (HashMap<String, Object>) valueExpression.get(MUMBLE_COLUMN_KEY);
+					if (node == null)
+						node = (HashMap<String, Object>) valueExpression.get(MUMBLE_SUBSTITUTION_KEY);
+					if (node != null) {
+						if (node.containsKey(MUMBLE_TABLE_REF_KEY))
+							// Value is associated with a table
+							tableRef = (String) node.get(MUMBLE_TABLE_REF_KEY);
+						if (node.containsKey(MUMBLE_NAME_KEY))
+							// Value Expression is a column or substitution, use its
+							// name
+							name = (String) node.get(MUMBLE_NAME_KEY);
+						else if (node.containsKey(MUMBLE_SUBSTITUTION_KEY))
+							// then Value Expression is a COLUMN Substitution
+							// Variable, get the variable's name
+							name = (String) ((HashMap<String, Object>) node.get(MUMBLE_SUBSTITUTION_KEY)).get("name");
+					}
 				}
 
 			} else {
@@ -11565,8 +12555,11 @@ public class SqlParseEventWalker extends SQLSelectParserBaseListener {
 				|| (parentRuleIndex.equals((Integer) SQLSelectParserParser.RULE_trim_operands))) {
 			Integer stackLevel = walker.currentStackLevel(ruleIndex);
 			Map<String, Object> subMap = walker.getNodeMap(ruleIndex, stackLevel);
-			subMap = (Map<String, Object>) subMap.get("1");
-			subMap = walker.stampSubstitutionVariableFromContext((Map<String, Object>) subMap, ctx);
+			Object firstValue = subMap.get("1");
+			if (!(firstValue instanceof Map<?, ?> firstValueMap)) {
+				return;
+			}
+			subMap = walker.stampSubstitutionVariableFromContext((Map<String, Object>) firstValueMap, ctx);
 			walker.handleOneChild(ruleIndex);
 			//
 		} else {

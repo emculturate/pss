@@ -57,10 +57,21 @@ public final class MumbleConstants {
     public static final String MUMBLE_ELSE_KEY = "else";
     public static final String MUMBLE_ESCAPE_KEY = "escape";
     public static final String MUMBLE_EXISTS_KEY = "exists";
+    public static final String MUMBLE_DATETIME_FUNCTION_KEY = "datetime_function";
+    public static final String MUMBLE_DATETIME_LEVEL_KEY = "level";
+    public static final String MUMBLE_DATETIME_INCREMENT_KEY = "increment";
+    public static final String MUMBLE_DATETIME_SLICE_LENGTH_KEY = "slice_length";
+    public static final String MUMBLE_DATETIME_BOUNDARY_KEY = "boundary";
+    public static final String MUMBLE_DATETIME_WEEKDAY_KEY = "weekday";
+    public static final String MUMBLE_DATETIME_PART_CANONICAL_KEY = "canonical";
+    public static final String MUMBLE_DATETIME_PART_TEXT_KEY = "text";
+    public static final String MUMBLE_DATETIME_PART_FORM_KEY = "form";
     public static final String MUMBLE_EXTRACT_KEY = "extract";
     public static final String MUMBLE_EXTRACT_PART_KEY = "part";
     public static final String MUMBLE_EXTRACT_PART_FORM_KEY = "part_form";
     public static final String MUMBLE_EXTRACT_PART_FORM_KEYWORD = "KEYWORD";
+    public static final String MUMBLE_EXTRACT_PART_FORM_IDENTIFIER = "IDENTIFIER";
+    public static final String MUMBLE_EXTRACT_PART_FORM_QUOTED_IDENTIFIER = "QUOTED_IDENTIFIER";
     public static final String MUMBLE_EXTRACT_PART_FORM_STRING = "STRING";
     public static final String MUMBLE_EXTRACT_SOURCE_KEY = "source";
     public static final String MUMBLE_EXTRACT_SOURCE_TYPE_KEY = "source_type";
@@ -191,6 +202,7 @@ public final class MumbleConstants {
     /** Internal marker on {@code value_expression_primary} suffix list entries (not emitted in final AST). */
     public static final String MUMBLE_PRIMARY_SUFFIX_KIND_KEY = "primary_suffix_kind";
     public static final String MUMBLE_PRIMARY_SUFFIX_SUBSCRIPT = "subscript";
+    public static final String MUMBLE_PRIMARY_SUFFIX_JSON_PATH = "json_path";
     public static final String MUMBLE_SUBSTITUTION_KEY = "substitution";
     public static final String MUMBLE_SYMMETRY_KEY = "symmetry";
     public static final String MUMBLE_TABLE_ALIAS_KEY = "table_alias";

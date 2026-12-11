@@ -8,7 +8,7 @@
   <parent>
     <groupId>pss</groupId>
     <artifactId>pss-parent</artifactId>
-    <version>5.1.3-1</version>
+    <version>5.1.4-1</version>
     <relativePath>../pom.xml</relativePath>
   </parent>
 
@@ -37,6 +37,25 @@
         <version>${maven.resources.plugin.version}</version>
         <executions>
           <execution>
+            <id>prepare-agent-kit-guide</id>
+            <phase>generate-resources</phase>
+            <goals>
+              <goal>copy-resources</goal>
+            </goals>
+            <configuration>
+              <outputDirectory>${project.build.directory}/agent-kit</outputDirectory>
+              <resources>
+                <resource>
+                  <directory>${project.basedir}/src/agent-kit</directory>
+                  <filtering>true</filtering>
+                  <includes>
+                    <include>PSS-PARSER-AGENT-KIT.md</include>
+                  </includes>
+                </resource>
+              </resources>
+            </configuration>
+          </execution>
+          <execution>
             <id>copy-consumer-docs-bundle</id>
             <phase>generate-resources</phase>
             <goals>
@@ -54,6 +73,8 @@
                     <include>sql-grammar-extensions-since-2026-01-01.md</include>
                     <include>phase-17.6.9-window-query-dictionary-policy.md</include>
                     <include>ordered-select-list-output-alias-policy.md</include>
+                    <include>global-table-dictionary-cte-alias-policy.md</include>
+                    <include>set-operation-interface-duplicate-output-names-policy.md</include>
                   </includes>
                 </resource>
               </resources>
@@ -92,6 +113,17 @@
                 <exec executable="${project.basedir}/../scripts/sync-pss-parse-docs-vendor.sh" failonerror="true">
                   <arg value="${pss.parse.api.version}"/>
                   <arg value="${project.version}"/>
+                </exec>
+                <zip destfile="${project.build.directory}/${project.artifactId}-${project.version}-agent-kit.zip">
+                  <zipfileset dir="${project.build.directory}/agent-kit" includes="PSS-PARSER-AGENT-KIT.md"/>
+                  <zipfileset dir="${project.build.outputDirectory}/META-INF/pss-parse/${pss.parse.api.version}"
+                              includes="*.md"/>
+                  <zipfileset file="${project.basedir}/../docs/vendor/pss-parse/${pss.parse.api.version}/pss-parse-docs.manifest.json"
+                              fullpath="pss-parse-docs.manifest.json"/>
+                </zip>
+                <exec executable="python3" failonerror="true">
+                  <arg value="${project.basedir}/../scripts/check-agent-kit-links.py"/>
+                  <arg value="${project.build.directory}/${project.artifactId}-${project.version}-agent-kit.zip"/>
                 </exec>
               </target>
             </configuration>

@@ -105,6 +105,34 @@ public class SqlParseSymbolTreeHelper {
 	private HashMap<String, Object> unresolvedColumnSnapshotBeforeSelectItem = new HashMap<>();
 	private final HashMap<String, WindowSelectInterfaceClauseDeps> windowOutputInterfaceClauseDepsByAlias =
 			new LinkedHashMap<>();
+	private final HashMap<String, OpaqueQueryVariableSource> opaqueQueryVariableSources =
+			new LinkedHashMap<>();
+
+	private static final class OpaqueQueryVariableSource {
+		private final String queryRef;
+		private final String variableName;
+		private final Token token;
+		private final Map<String, Object> ownerScope;
+		private final String alias;
+		private final boolean localFromSource;
+		private final LinkedHashSet<String> presumedOutputColumns = new LinkedHashSet<>();
+		private boolean diagnosticEmitted;
+
+		private OpaqueQueryVariableSource(
+				String queryRef,
+				String variableName,
+				Token token,
+				Map<String, Object> ownerScope,
+				String alias,
+				boolean localFromSource) {
+			this.queryRef = queryRef;
+			this.variableName = variableName;
+			this.token = token;
+			this.ownerScope = ownerScope;
+			this.alias = alias;
+			this.localFromSource = localFromSource;
+		}
+	}
 
 	private static final class WindowSelectInterfaceClauseDeps {
 		private final ArrayList<Object> partitionByRefs;
@@ -171,6 +199,9 @@ public class SqlParseSymbolTreeHelper {
 			SqlASTWalkerHelper.TEMP_PENDING_UNION_SETOP_FOR_NEXT_PARTICIPANT_KEY;
 	private static final String TEMP_PENDING_INTERSECT_SETOP_FOR_NEXT_PARTICIPANT_KEY =
 			SqlASTWalkerHelper.TEMP_PENDING_INTERSECT_SETOP_FOR_NEXT_PARTICIPANT_KEY;
+	/** Query-variable members seen in the current syntactic set-operation frame (walk-time only). */
+	private static final String TEMP_SET_OPERATION_QUERY_VARIABLE_MEMBERS_KEY =
+			"_tmp_set_operation_query_variable_members";
 	public static final String RELATIONAL_MODIFIER_SOURCE_COLUMNS_KEY = "source_columns";
 	public static final String RELATIONAL_MODIFIER_OPERAND_TOKEN_REFS_KEY = "modifier_operand_token_refs";
 	/** Depth counter while walking {@code JOIN … USING (column_reference_list)}. */
@@ -259,9 +290,6 @@ public class SqlParseSymbolTreeHelper {
 		}
 		return false;
 	}
-
-	/** @deprecated use {@link #ARCHIVED_SCOPE_COLUMN_REFERENCE_CONTAINER_KEYS} */
-	private static final String[] SCOPE_CLAUSE_COLUMN_LIST_KEYS = ARCHIVED_SCOPE_COLUMN_REFERENCE_CONTAINER_KEYS;
 
 	// --- normalizeTableRef delegate (mirrors event-walker static helper) ---
 
@@ -5005,6 +5033,8 @@ public class SqlParseSymbolTreeHelper {
 		HashMap<String, Object> localTableCollection = (HashMap<String, Object>) walker.symbolTable.remove(MUMBLE_TABLE_DICTIONARY_KEY);
 		if (localTableCollection == null)
 			localTableCollection = new HashMap<String, Object>();
+		Set<String> localTupleSubstitutionSourceRefs =
+				walker.detachTupleSubstitutionSourceRefsForCurrentScope();
 		convertProfileLocalTableDictSize = localTableCollection.size();
 		HashMap<String, Object> localTargetTableCollection = (HashMap<String, Object>) walker.symbolTable.remove(MUMBLE_TARGET_TABLE_KEY);
 		if (localTargetTableCollection == null)
@@ -5180,6 +5210,7 @@ public class SqlParseSymbolTreeHelper {
 			emitExplicitQualifiedUnknownDiagnostics(
 					explicitQualifiedUnknownEntries,
 					effectiveAliasMap,
+					localTableAliasMap,
 					effectiveTableCollection,
 					visibleQuerySourceCollection,
 					localUnresolvedColumnMap,
@@ -5208,13 +5239,24 @@ public class SqlParseSymbolTreeHelper {
 		if (localTableCollection != null && localTableCollection.size() > 0) {
 			for (String tab_ref : localTableCollection.keySet()) {
 				String reference = normalizeTableRef(tab_ref);
-				HashMap<String, Object> currDict = (HashMap<String, Object>)  currentTableDictionary.get(reference);
-				if (currDict != null)
-					currDict.putAll((Map<? extends String, ? extends Object>) localTableCollection.get(tab_ref));
-				else {
-					HashMap<String, Object> newDict = new HashMap<String, Object>();
-					newDict.putAll((Map<? extends String, ? extends Object>) localTableCollection.get(tab_ref));
-					 currentTableDictionary.put(reference, newDict);
+				Object localColumnsObj = localTableCollection.get(tab_ref);
+				if (!(localColumnsObj instanceof Map<?, ?> localColumns)) {
+					continue;
+				}
+				HashMap<String, Object> currDict =
+						(HashMap<String, Object>) currentTableDictionary.get(reference);
+				if (currDict == null) {
+					currDict = new HashMap<String, Object>();
+					currentTableDictionary.put(reference, currDict);
+				}
+				for (Map.Entry<?, ?> columnEntry : localColumns.entrySet()) {
+					if (columnEntry.getKey() instanceof String columnName
+							&& columnEntry.getValue() != null) {
+						walker.mergeResolvedColumnIntoDictionary(
+								currDict,
+								columnName,
+								columnEntry.getValue());
+					}
 				}
 			}
 		}
@@ -5224,7 +5266,17 @@ public class SqlParseSymbolTreeHelper {
 		// cannot be constructed, then we have an invalid query and any unexplained logic will add fatal errors to the diagnostics 
 		// list that will help the user understand why their query is invalid.
 		if (localInterface != null) {
-		for (String outputCol: localInterface.keySet()) {
+		LinkedHashSet<String> resolutionOrder = new LinkedHashSet<String>();
+		if (activeConvertEgressSelectListOutputAliasSourceOrder != null) {
+			for (String alias : activeConvertEgressSelectListOutputAliasSourceOrder) {
+				String key = findKeyIgnoreCase(localInterface, alias);
+				if (key != null) {
+					resolutionOrder.add(key);
+				}
+			}
+		}
+		resolutionOrder.addAll(localInterface.keySet());
+		for (String outputCol: resolutionOrder) {
 			if (localScalarSubqueryAliases != null && localScalarSubqueryAliases.contains(outputCol)) {
 				continue;
 			}
@@ -5899,13 +5951,24 @@ public class SqlParseSymbolTreeHelper {
 		if (localTableCollection != null && localTableCollection.size() > 0) {
 			for (String tab_ref : localTableCollection.keySet()) {
 				String reference = normalizeTableRef(tab_ref);
-				HashMap<String, Object> currDict = (HashMap<String, Object>) currentTableDictionary.get(reference);
-				if (currDict != null) {
-					currDict.putAll((Map<? extends String, ? extends Object>) localTableCollection.get(tab_ref));
-				} else {
-					HashMap<String, Object> newDict = new HashMap<String, Object>();
-					newDict.putAll((Map<? extends String, ? extends Object>) localTableCollection.get(tab_ref));
-					currentTableDictionary.put(reference, newDict);
+				Object localColumnsObj = localTableCollection.get(tab_ref);
+				if (!(localColumnsObj instanceof Map<?, ?> localColumns)) {
+					continue;
+				}
+				HashMap<String, Object> currDict =
+						(HashMap<String, Object>) currentTableDictionary.get(reference);
+				if (currDict == null) {
+					currDict = new HashMap<String, Object>();
+					currentTableDictionary.put(reference, currDict);
+				}
+				for (Map.Entry<?, ?> columnEntry : localColumns.entrySet()) {
+					if (columnEntry.getKey() instanceof String columnName
+							&& columnEntry.getValue() != null) {
+						walker.mergeResolvedColumnIntoDictionary(
+								currDict,
+								columnName,
+								columnEntry.getValue());
+					}
 				}
 			}
 		}
@@ -5944,11 +6007,10 @@ public class SqlParseSymbolTreeHelper {
 		HashMap<String, Object> tableDictionaryForSymbolTable = new HashMap<String, Object>();
 		for (Map.Entry<String, Object> tableEntry : localTableCollection.entrySet()) {
 			String tableRef = tableEntry.getKey();
-			if (tableRef != null && tableRef.startsWith("<")) {
-				Object substitutionType = walker.substitutionsMap == null ? null : walker.substitutionsMap.get(tableRef);
-				if (substitutionType != null && !MUMBLE_TUPLE_KEY.equals(substitutionType.toString())) {
-					continue;
-				}
+			if (tableRef != null
+					&& tableRef.startsWith("<")
+					&& !localTupleSubstitutionSourceRefs.contains(tableRef)) {
+				continue;
 			}
 			if (tableRef == null
 					|| tableRef.isBlank()
@@ -6401,19 +6463,18 @@ public class SqlParseSymbolTreeHelper {
 	@SuppressWarnings("unchecked")
 	public void finalizeTopLevelUnresolvedColumns(boolean insertStatementBoundary) {
 		HashMap<String, Object> unresolvedMap = collectStatementBoundaryUnresolvedColumns();
-		if (unresolvedMap == null || unresolvedMap.isEmpty()) {
-			return;
+		if (unresolvedMap != null && !unresolvedMap.isEmpty()) {
+			// Bare-value egress site 6: statement-boundary safety net.
+			pruneBareValueExpressionsFromUnresolvedMap(unresolvedMap);
+
+			HashMap<String, Object> qualifiedUnresolved = new HashMap<String, Object>();
+			HashMap<String, Object> unqualifiedUnresolved = new HashMap<String, Object>();
+			splitUnresolvedEntriesByQualification(unresolvedMap, qualifiedUnresolved, unqualifiedUnresolved);
+
+			emitUnqualifiedUnresolvedColumnsError(unqualifiedUnresolved);
+			emitQualifiedSourceNotFoundFatals(qualifiedUnresolved);
 		}
-
-		// Bare-value egress site 6: statement-boundary safety net.
-		pruneBareValueExpressionsFromUnresolvedMap(unresolvedMap);
-
-		HashMap<String, Object> qualifiedUnresolved = new HashMap<String, Object>();
-		HashMap<String, Object> unqualifiedUnresolved = new HashMap<String, Object>();
-		splitUnresolvedEntriesByQualification(unresolvedMap, qualifiedUnresolved, unqualifiedUnresolved);
-
-		emitUnqualifiedUnresolvedColumnsError(unqualifiedUnresolved);
-		emitQualifiedSourceNotFoundFatals(qualifiedUnresolved);
+		emitOpaqueQueryVariablePresumedOutputWarnings();
 	}
 
 	@SuppressWarnings("unchecked")
@@ -7281,13 +7342,15 @@ public class SqlParseSymbolTreeHelper {
 
 	@SuppressWarnings("unchecked")
 	public void hoistInsertSourceSequenceToSetOperationRoot(Map<String, Object> setOperationDefinition) {
-		if (setOperationDefinition == null || setOperationDefinition.isEmpty()
-				|| !isSetOperationDefinition(setOperationDefinition)) {
+		if (setOperationDefinition == null || setOperationDefinition.isEmpty()) {
 			return;
 		}
 
-		Map<String, Object> firstLeaf = findFirstSetOperationLeafDefinition(setOperationDefinition);
 		Map<String, Object> firstParticipant = findFirstSetOperationParticipant(setOperationDefinition);
+		if (firstParticipant == null) {
+			return;
+		}
+		Map<String, Object> firstLeaf = findFirstSetOperationLeafDefinition(firstParticipant);
 		Object sequenceObj = resolveInsertSourceSelectSequenceObject(setOperationDefinition);
 		if (!(sequenceObj instanceof ArrayList<?>) && firstLeaf != null) {
 			sequenceObj = firstLeaf.get(TEMP_INSERT_SOURCE_SELECT_SEQUENCE_KEY);
@@ -7311,19 +7374,29 @@ public class SqlParseSymbolTreeHelper {
 	 */
 	@SuppressWarnings("unchecked")
 	public void publishSetOperationInterfaceAtExit(String setOperationKey, Map<String, Object> setOperationDefinition) {
-		if (setOperationDefinition == null || setOperationDefinition.isEmpty()
-				|| !isSetOperationDefinition(setOperationDefinition)) {
+		if (setOperationDefinition == null || setOperationDefinition.isEmpty()) {
 			return;
 		}
 
 		ArrayList<Map<String, Object>> participants = collectSetOperationParticipantsInOrder(setOperationDefinition);
 		if (participants.isEmpty()) {
+			if (hasSetOperationQueryVariableMembers(setOperationDefinition)) {
+				LinkedHashMap<String, Object> openInterface = new LinkedHashMap<String, Object>();
+				openInterface.put("*", "wildcard");
+				setOperationDefinition.put(MUMBLE_INTERFACE_KEY, openInterface);
+			}
 			return;
 		}
 
-		ArrayList<String> outputColumnNames = extractInterfaceColumnNamesInOrder(participants.get(0));
-		if (outputColumnNames.isEmpty()) {
-			outputColumnNames = extractScopeOutputColumnNamesInSelectOrder(participants.get(0));
+		ArrayList<String> outputColumnNames = new ArrayList<String>();
+		for (Map<String, Object> participant : participants) {
+			outputColumnNames = extractInterfaceColumnNamesInOrder(participant);
+			if (outputColumnNames.isEmpty()) {
+				outputColumnNames = extractScopeOutputColumnNamesInSelectOrder(participant);
+			}
+			if (!outputColumnNames.isEmpty()) {
+				break;
+			}
 		}
 		if (outputColumnNames.isEmpty()) {
 			return;
@@ -7355,9 +7428,58 @@ public class SqlParseSymbolTreeHelper {
 		}
 
 		publishSetOperationInterfaceAtExit(setOperationKey, setOperationDefinition);
-		if (insertSource && isSetOperationDefinition(setOperationDefinition)) {
+		if (insertSource && isSetOperationSourceReference(setOperationKey)) {
 			hoistInsertSourceSequenceToSetOperationRoot(setOperationDefinition);
 		}
+	}
+
+	@SuppressWarnings("unchecked")
+	private boolean hasSetOperationQueryVariableMembers(Map<String, Object> setOperationDefinition) {
+		if (setOperationDefinition == null || setOperationDefinition.isEmpty()) {
+			return false;
+		}
+		Object membersObj = setOperationDefinition.get(TEMP_SET_OPERATION_QUERY_VARIABLE_MEMBERS_KEY);
+		return membersObj instanceof List<?> members && !members.isEmpty();
+	}
+
+	/**
+	 * Records a query substitution as a syntactic set-operation member without manufacturing a
+	 * {@code def_queryN} scope. Query variables have no interface until substitution, but their
+	 * presence still makes the surrounding UNION / INTERSECT / EXCEPT structurally valid.
+	 */
+	@SuppressWarnings("unchecked")
+	public void recordSetOperationQueryVariableMember(Map<String, Object> source) {
+		if (source == null || source.isEmpty()) {
+			return;
+		}
+
+		Object substitutionObj = source.get(MUMBLE_SUBSTITUTION_KEY);
+		if (!(substitutionObj instanceof Map<?, ?> substitutionMapObj)) {
+			return;
+		}
+		Map<String, Object> substitutionMap = (Map<String, Object>) substitutionMapObj;
+		Object typeObj = substitutionMap.get(MUMBLE_TYPE_KEY);
+		if (!MUMBLE_QUERY_KEY.equals(typeObj)) {
+			return;
+		}
+
+		Object membersObj = walker.symbolTable.get(TEMP_SET_OPERATION_QUERY_VARIABLE_MEMBERS_KEY);
+		ArrayList<String> members;
+		if (membersObj instanceof ArrayList<?> memberListObj) {
+			members = (ArrayList<String>) memberListObj;
+		} else {
+			members = new ArrayList<String>();
+			walker.symbolTable.put(TEMP_SET_OPERATION_QUERY_VARIABLE_MEMBERS_KEY, members);
+		}
+
+		Object nameObj = substitutionMap.get(MUMBLE_NAME_KEY);
+		if (nameObj instanceof String name && !name.isBlank()) {
+			members.add(name);
+		}
+
+		// A variable is the participant introduced by the pending UNION / EXCEPT operator.
+		// Consume that operator now so it cannot be stamped onto the composite scope or a later query.
+		consumePendingUnionSetOperatorForNextParticipant();
 	}
 
 	@SuppressWarnings("unchecked")
@@ -9125,12 +9247,11 @@ public class SqlParseSymbolTreeHelper {
 	 */
 	@SuppressWarnings("unchecked")
 	public void applyIntersectSetopToPassthroughUnionizedQueryFrame(HashMap<String, Object> frameSymbols) {
-		if (frameSymbols == null || frameSymbols.isEmpty()) {
-			return;
-		}
-
 		String intersectSetop = consumePendingIntersectSetOperatorForNextParticipant();
 		if (intersectSetop == null) {
+			return;
+		}
+		if (frameSymbols == null || frameSymbols.isEmpty()) {
 			return;
 		}
 
@@ -9574,6 +9695,9 @@ public class SqlParseSymbolTreeHelper {
 		if (nodeObj instanceof Map<?, ?> nodeMapObj) {
 			Map<String, Object> nodeMap = (Map<String, Object>) nodeMapObj;
 			if (nodeMap.containsKey(MUMBLE_SELECT_KEY)) {
+				return;
+			}
+			if (isOpaqueQueryVariableSubstitution(nodeMap)) {
 				return;
 			}
 
@@ -10914,7 +11038,11 @@ public class SqlParseSymbolTreeHelper {
 			if (refLocation[0] == null || refLocation[1] == null) {
 				refLocation = walker.getFirstEntryLineAndCharacter(qualifiedUnresolvedMap);
 			}
-
+			if (isQualifiedColumnVariable(columnName)) {
+				emitQualifiedColumnVariableBindingWarning(columnName, tableRef, refLocation);
+				keysToRemove.add(unresolvedKey);
+				continue;
+			}
 			String diagCode = walker.getDiagnosticCode(SqlASTWalkerHelper.DIAG_SQL_QUALIFIED_COLUMN_NOT_FOUND_IN_QUERY_ALIAS);
 			String diagTemplate = walker.getDiagnosticMessage(SqlASTWalkerHelper.DIAG_SQL_QUALIFIED_COLUMN_NOT_FOUND_IN_QUERY_ALIAS);
 			String diagMessage = (diagTemplate == null)
@@ -11181,6 +11309,23 @@ public class SqlParseSymbolTreeHelper {
 		try (WalkerHotspotProfiler.HotspotScope ignored =
 				WalkerHotspotProfiler.hotspotScope("flattenSubTreeForDependencyColumns")) {
 			flattenSubTreeForDependencyColumns(subTree, columnList, false);
+		}
+	}
+
+	/**
+	 * Select-item interface flattening. A subquery nested inside a select-item expression
+	 * (operand, function argument, {@code CASE}, {@code IN}/{@code EXISTS}) is a separate scope:
+	 * its local refs stay in its own {@code def_queryN} (linked via {@code dependent_queries}) and
+	 * outer correlations are validated at predicate-frame exit. Lifting them into the outer
+	 * interface would resolve inner aliases against the outer {@code table_alias}. A bare
+	 * query-backed select item keeps its full lineage; its output column is exempt from interface
+	 * validation via {@code MUMBLE_SCALAR_SUBQUERY_ALIASES_KEY}.
+	 */
+	public void flattenSelectItemDependencyColumns(HashMap<String, Object> interfaceReference, ArrayList<Object> columnList) {
+		try (WalkerHotspotProfiler.HotspotScope ignored =
+				WalkerHotspotProfiler.hotspotScope("flattenSubTreeForDependencyColumns")) {
+			boolean bareQueryBackedItem = isQueryBackedSelectItemReference(interfaceReference);
+			flattenSubTreeForDependencyColumns(interfaceReference, columnList, !bareQueryBackedItem);
 		}
 	}
 
@@ -13719,6 +13864,9 @@ public class SqlParseSymbolTreeHelper {
 				|| columnName == null || columnName.isBlank()) {
 			return false;
 		}
+		if (isOpaqueQueryVariableSource(querySourceRef)) {
+			return true;
+		}
 
 		Object queryDictionaryObj = getQuerySourceDictionaryPreferDefinition(querySourceRef);
 		if (queryDictionaryObj instanceof Map<?, ?> queryDictionary) {
@@ -13951,6 +14099,10 @@ public class SqlParseSymbolTreeHelper {
 		if (refLocation == null || refLocation.length < 2 || refLocation[0] == null) {
 			refLocation = new Integer[] { null, null };
 		}
+		if (isQualifiedColumnVariable(columnName)) {
+			emitQualifiedColumnVariableBindingWarning(columnName, tableRef, refLocation);
+			return;
+		}
 
 		String diagCode = walker.getDiagnosticCode(
 				SqlASTWalkerHelper.DIAG_SQL_QUALIFIED_COLUMN_NOT_FOUND_IN_QUERY_ALIAS);
@@ -13983,6 +14135,42 @@ public class SqlParseSymbolTreeHelper {
 				refLocation[0],
 				refLocation[1],
 				unresolvedKey);
+	}
+
+	private boolean isQualifiedColumnVariable(String columnName) {
+		return MUMBLE_COLUMN_KEY.equals(walker.substitutionsMap.get(columnName));
+	}
+
+	private void emitQualifiedColumnVariableBindingWarning(
+			String columnName, String tableRef, Integer[] refLocation) {
+		String diagnosticKey = SqlASTWalkerHelper.DIAG_SQL_QUALIFIED_COLUMN_VARIABLE_REQUIRES_BINDING;
+		String code = walker.getDiagnosticCode(diagnosticKey);
+		String tokenText = tableRef + "." + columnName;
+		for (ParseDiagnostic diagnostic : walker.getWalkerDiagnostics()) {
+			if (code.equals(diagnostic.code())
+					&& tokenText.equals(diagnostic.tokenText())
+					&& java.util.Objects.equals(refLocation[0], diagnostic.line())
+					&& ((refLocation[1] == null && diagnostic.charPositionInLine() == null)
+							|| (refLocation[1] != null && diagnostic.charPositionInLine() != null
+									&& Math.abs(refLocation[1] - diagnostic.charPositionInLine()) <= tableRef.length() + 1))) {
+				return;
+			}
+		}
+		String message = String.format(walker.getDiagnosticMessage(diagnosticKey),
+				columnName, refLocation[0], refLocation[1], tableRef);
+		walker.addWalkerDiagnostic(
+				ParseDiagnostic.Severity.WARNING,
+				code,
+				message,
+				refLocation[0],
+				refLocation[1],
+				walker.getClass().getSimpleName(),
+				null,
+				tokenText,
+				true,
+				"ast-walk",
+				null,
+				null);
 	}
 
 	/**
@@ -16583,7 +16771,13 @@ public class SqlParseSymbolTreeHelper {
 		// Do NOT look into nested or ancestor symbol tables - those have their own resolution pass
 		// This ensures each query only resolves against its direct sources (FROM/JOIN)
 		if (tableAliasCollection != null && !tableAliasCollection.isEmpty()) {
-			for (Object mappedSourceObj : tableAliasCollection.values()) {
+			for (Map.Entry<String, Object> aliasEntry : tableAliasCollection.entrySet()) {
+				String aliasKey = aliasEntry.getKey();
+				if (isInheritedCteContextListAlias(aliasKey)
+						&& !isLocalFromRegisteredAlias(aliasKey)) {
+					continue;
+				}
+				Object mappedSourceObj = aliasEntry.getValue();
 				if (!(mappedSourceObj instanceof String mappedSource) || !isQuerySourceReference(mappedSource)) {
 					continue;
 				}
@@ -16638,6 +16832,9 @@ public class SqlParseSymbolTreeHelper {
 			HashMap<String, Object> queryCollection) {
 		if (queryRef == null || !isQuerySourceReference(queryRef) || columnName == null || columnName.isBlank()) {
 			return false;
+		}
+		if (isOpaqueQueryVariableSource(queryRef)) {
+			return true;
 		}
 
 		if (isSetOperationSourceReference(queryRef)) {
@@ -16896,14 +17093,9 @@ public class SqlParseSymbolTreeHelper {
 			return false;
 		}
 		String normalizedSourceRef = normalizeQuerySourceReference(sourceRef);
-		return normalizedSourceRef.startsWith(MUMBLE_QUERY_KEY)
-				|| normalizedSourceRef.startsWith(MUMBLE_UNION_KEY)
-				|| normalizedSourceRef.startsWith(MUMBLE_INTERSECT_KEY)
-				|| normalizedSourceRef.startsWith(MUMBLE_VALUES_KEY)
-				|| normalizedSourceRef.startsWith(MUMBLE_DELETE_KEY)
-				|| normalizedSourceRef.startsWith(MUMBLE_INSERT_KEY)
-				|| normalizedSourceRef.startsWith(MUMBLE_UPDATE_KEY)
-				|| MUMBLE_VALUES_KEY.equals(normalizedSourceRef);
+		return walker.isNonTableQuerySourceReference(normalizedSourceRef)
+				|| walker.isNumberedScopeReference(normalizedSourceRef, MUMBLE_INSERT_KEY)
+				|| walker.isNumberedScopeReference(normalizedSourceRef, MUMBLE_UPDATE_KEY);
 	}
 
 	public boolean isTableFunctionSourceReference(String sourceRef) {
@@ -17030,6 +17222,7 @@ public class SqlParseSymbolTreeHelper {
 	public void emitExplicitQualifiedUnknownDiagnostics(
 			HashMap<String, Object> explicitQualifiedUnknownEntries,
 			HashMap<String, Object> tableAliasCollection,
+			HashMap<String, Object> localTableAliasMap,
 			HashMap<String, Object> tableCollection,
 			HashMap<String, Object> scopedQueryCollection,
 			HashMap<String, Object> unresolvedCollector,
@@ -17052,9 +17245,27 @@ public class SqlParseSymbolTreeHelper {
 			}
 			String columnName = unresolvedKey;
 			String tableRef = null;
-			tableRef = unresolvedKey.substring(0, unresolvedKey.lastIndexOf('.'));
-			columnName = unresolvedKey.substring(unresolvedKey.lastIndexOf('.') + 1);
+			int separator = unresolvedKey.lastIndexOf('.');
+			for (Map.Entry<String, Object> substitution : walker.substitutionsMap.entrySet()) {
+				String name = substitution.getKey();
+				if (MUMBLE_COLUMN_KEY.equals(substitution.getValue())
+						&& name != null && unresolvedKey.endsWith("." + name)) {
+					separator = unresolvedKey.length() - name.length() - 1;
+					break;
+				}
+			}
+			tableRef = unresolvedKey.substring(0, separator);
+			columnName = unresolvedKey.substring(separator + 1);
 			if (tableRef == null) {
+				continue;
+			}
+			if (isQualifiedColumnVariable(columnName)
+					&& !containsKeyIgnoreCase(localTableAliasMap, tableRef)
+					&& resolveAliasToQuerySourceRefPreferDefinition(
+							tableRef, tableAliasCollection, scopedQueryCollection) != null) {
+				Integer[] location = walker.getLineAndCharacterFromEntry(unknownEntry.getValue());
+				emitQualifiedPhysicalColumnNotFoundFatal(columnName, tableRef, null, location);
+				walker.markEmittedQualifiedSourceNotFoundFatal(unresolvedKey);
 				continue;
 			}
 
@@ -17343,6 +17554,10 @@ public class SqlParseSymbolTreeHelper {
 		if (liveQueryRef == null || liveQueryRef.isBlank()) {
 			return;
 		}
+		if (isOpaqueQueryVariableSource(liveQueryRef) && "*".equals(columnName)) {
+			return;
+		}
+		ensureOpaqueQueryVariableOutputColumn(liveQueryRef, columnName);
 
 		Object sourceDictionaryObj = walker.queryColumnDictionaryMap.get(liveQueryRef);
 		HashMap<String, Object> sourceQueryDictionary;
@@ -17410,6 +17625,9 @@ public class SqlParseSymbolTreeHelper {
 	@SuppressWarnings("unchecked")
 	public void promoteQualifiedWildcardIntoQuerySource(String querySourceRef, Object unknownEntryValue) {
 		if (querySourceRef == null || querySourceRef.isBlank()) {
+			return;
+		}
+		if (isOpaqueQueryVariableSource(querySourceRef)) {
 			return;
 		}
 
@@ -17578,6 +17796,77 @@ public class SqlParseSymbolTreeHelper {
 		}
 
 		return null;
+	}
+
+	@SuppressWarnings("unchecked")
+	public void resolveFlattenArgumentColumns(
+			Map<String, Object> function,
+			SQLSelectParserParser.Flatten_argument_listContext arguments) {
+		if (SqlGrammarContextClassifier.hasAncestorRule(arguments, SQLSelectParserParser.RULE_update_expression)
+				&& !SqlGrammarContextClassifier.hasAncestorRule(arguments, SQLSelectParserParser.RULE_query_specification)) {
+			// UPDATE resolves target-table operands through its existing target-aware egress.
+			return;
+		}
+		Object unresolvedObj = walker.symbolTable.get(MUMBLE_UNRESOLVED_COLUMN_KEY);
+		if (!(unresolvedObj instanceof Map<?, ?> unresolvedMap)) {
+			return;
+		}
+
+		// Resolve against preceding FROM sources before this function registers its own output.
+		Set<String> argumentTokens = new HashSet<String>();
+		for (org.antlr.v4.runtime.tree.ParseTree node :
+				org.antlr.v4.runtime.tree.Trees.getDescendants(arguments)) {
+			if (node instanceof org.antlr.v4.runtime.tree.TerminalNode terminal) {
+				argumentTokens.add(terminal.getSymbol().toString());
+			}
+		}
+		HashMap<String, Object> pending = new HashMap<String, Object>();
+		Map<String, Object> unresolved = (Map<String, Object>) unresolvedMap;
+		for (String key : new ArrayList<String>(unresolved.keySet())) {
+			Object entryObj = unresolved.get(key);
+			if (!(entryObj instanceof Map<?, ?> entry)
+					|| !(entry.get("locations") instanceof List<?> locations)) {
+				continue;
+			}
+			ArrayList<Object> selected = new ArrayList<Object>();
+			ArrayList<Object> retained = new ArrayList<Object>();
+			for (Object location : locations) {
+				(argumentTokens.contains(location) ? selected : retained).add(location);
+			}
+			if (!selected.isEmpty()) {
+				HashMap<String, Object> inputEntry = new HashMap<String, Object>((Map<String, Object>) entry);
+				inputEntry.put("locations", selected);
+				pending.put(key, inputEntry);
+				if (retained.isEmpty()) {
+					unresolved.remove(key);
+				} else {
+					((Map<String, Object>) entry).put("locations", retained);
+				}
+			}
+		}
+		if (pending.isEmpty()) {
+			return;
+		}
+
+		HashMap<String, Object> tables = walker.getCurrentTableDictionary();
+		HashMap<String, Object> aliases = getCurrentTableAliasMap();
+		HashMap<String, Object> visibleAliases = buildEffectiveVisibleAliasMap(aliases);
+		HashMap<String, Object> visibleTables = buildEffectiveVisibleTableCollection(tables);
+		ArrayList<Object> columns = new ArrayList<Object>();
+		flattenSubTreeForClauseColumns(new HashMap<String, Object>(function), columns);
+		ArchivedClauseProbeContext context = new ArchivedClauseProbeContext(
+				new HashMap<String, Object>(), new HashMap<String, Object>(),
+				new HashMap<String, Object>(), pending, tables, tables,
+				collectVisibleQuerySourceCollection(visibleAliases),
+				visibleAliases, visibleTables, visibleAliases, new HashMap<String, Object>(),
+				null, null, false, null);
+		probeArchivedScopeClauseColumnList(columns, MUMBLE_FROM_KEY, context);
+
+		HashMap<String, Object> qualified = new HashMap<String, Object>();
+		HashMap<String, Object> unqualified = new HashMap<String, Object>();
+		splitUnresolvedEntriesByQualification(pending, qualified, unqualified);
+		emitUnqualifiedUnresolvedColumnsError(unqualified);
+		resolveQualifiedUnresolvedEntries(qualified, visibleAliases, visibleTables, true);
 	}
 
 	@SuppressWarnings("unchecked")
@@ -17793,6 +18082,175 @@ public class SqlParseSymbolTreeHelper {
 
 	public Boolean collectQuerySymbolTable(String hdr, String alias) {
 		return collectQuerySymbolTable(hdr, alias, null);
+	}
+
+	@SuppressWarnings("unchecked")
+	public boolean isOpaqueQueryVariableSubstitution(Map<String, Object> source) {
+		if (source == null) {
+			return false;
+		}
+		Object substitutionObj = source.get(MUMBLE_SUBSTITUTION_KEY);
+		if (!(substitutionObj instanceof Map<?, ?> substitutionMapObj)) {
+			return false;
+		}
+		Object typeObj = ((Map<String, Object>) substitutionMapObj).get(MUMBLE_TYPE_KEY);
+		return MUMBLE_QUERY_KEY.equals(typeObj);
+	}
+
+	@SuppressWarnings("unchecked")
+	public String registerOpaqueQueryVariableSource(
+			Map<String, Object> source,
+			String alias,
+			boolean localFromSource) {
+		if (!isOpaqueQueryVariableSubstitution(source)) {
+			return null;
+		}
+		Map<String, Object> substitution =
+				(Map<String, Object>) source.get(MUMBLE_SUBSTITUTION_KEY);
+		Object nameObj = substitution.get(MUMBLE_NAME_KEY);
+		if (!(nameObj instanceof String variableName) || variableName.isBlank()) {
+			return null;
+		}
+
+		String queryRef = MUMBLE_QUERY_KEY + walker.queryCount++;
+		HashMap<String, Object> queryDictionary = new HashMap<String, Object>();
+		HashMap<String, Object> outputInterface = new HashMap<String, Object>();
+		HashMap<String, Object> queryDefinition = new LinkedHashMap<String, Object>();
+		queryDefinition.put(MUMBLE_QUERY_DICTIONARY_KEY, queryDictionary);
+		queryDefinition.put(MUMBLE_INTERFACE_KEY, outputInterface);
+		walker.symbolTable.put(toDefinitionScopeKey(queryRef), queryDefinition);
+		walker.queryColumnDictionaryMap.put(queryRef, queryDictionary);
+
+		Token token = walker.getSubstitutionOccurrenceToken(substitution);
+		opaqueQueryVariableSources.put(
+				queryRef,
+				new OpaqueQueryVariableSource(
+						queryRef,
+						variableName,
+						token,
+						walker.symbolTable,
+						alias,
+						localFromSource));
+
+		String sourceAlias = alias == null || alias.isBlank() ? queryRef : alias;
+		upsertCurrentTableAliasMapping(sourceAlias, queryRef);
+		if (localFromSource) {
+			recordLocalFromRegisteredAlias(sourceAlias);
+		}
+		return queryRef;
+	}
+
+	public void restoreCurrentScopeOpaqueQueryVariableAliases() {
+		for (OpaqueQueryVariableSource source : opaqueQueryVariableSources.values()) {
+			if (source.ownerScope != walker.symbolTable
+					|| !source.localFromSource
+					|| source.alias == null
+					|| source.alias.isBlank()) {
+				continue;
+			}
+			upsertCurrentTableAliasMapping(source.alias, source.queryRef);
+			recordLocalFromRegisteredAlias(source.alias);
+		}
+	}
+
+	public void resetPerStatementScope() {
+		opaqueQueryVariableSources.clear();
+	}
+
+	private boolean isOpaqueQueryVariableSource(String queryRef) {
+		String liveQueryRef = normalizeQuerySourceReference(queryRef);
+		return liveQueryRef != null && opaqueQueryVariableSources.containsKey(liveQueryRef);
+	}
+
+	@SuppressWarnings("unchecked")
+	private boolean ensureOpaqueQueryVariableOutputColumn(String queryRef, String columnName) {
+		String liveQueryRef = normalizeQuerySourceReference(queryRef);
+		OpaqueQueryVariableSource source = liveQueryRef == null
+				? null
+				: opaqueQueryVariableSources.get(liveQueryRef);
+		if (source == null || columnName == null || columnName.isBlank() || "*".equals(columnName)) {
+			return false;
+		}
+
+		Object definitionObj = getQueryDefinitionSymbol(liveQueryRef);
+		if (!(definitionObj instanceof Map<?, ?> definitionMapObj)) {
+			return false;
+		}
+		Map<String, Object> definition = (Map<String, Object>) definitionMapObj;
+		Object interfaceObj = definition.get(MUMBLE_INTERFACE_KEY);
+		Map<String, Object> outputInterface;
+		if (interfaceObj instanceof Map<?, ?> interfaceMapObj) {
+			outputInterface = (Map<String, Object>) interfaceMapObj;
+		} else {
+			outputInterface = new HashMap<String, Object>();
+			definition.put(MUMBLE_INTERFACE_KEY, outputInterface);
+		}
+		outputInterface.putIfAbsent(columnName, new ArrayList<Object>());
+		source.presumedOutputColumns.add(columnName);
+		return true;
+	}
+
+	private void emitOpaqueQueryVariablePresumedOutputWarnings() {
+		String code = walker.getDiagnosticCode(
+				SqlASTWalkerHelper.DIAG_SQL_QUERY_VARIABLE_PRESUMED_OUTPUT_COLUMNS);
+		String template = walker.getDiagnosticMessage(
+				SqlASTWalkerHelper.DIAG_SQL_QUERY_VARIABLE_PRESUMED_OUTPUT_COLUMNS);
+		for (OpaqueQueryVariableSource source : opaqueQueryVariableSources.values()) {
+			removeOpaqueQueryVariableWildcard(source.queryRef);
+			if (source.diagnosticEmitted || source.presumedOutputColumns.isEmpty()) {
+				continue;
+			}
+			Integer line = source.token == null ? null : source.token.getLine();
+			Integer charPosition = source.token == null ? null : source.token.getCharPositionInLine();
+			String columns = source.presumedOutputColumns.toString();
+			String message = template == null
+					? "Columns presumed output of Query Variable " + source.variableName + " include: " + columns
+					: String.format(template, source.variableName, columns);
+			walker.addWalkerDiagnostic(
+					ParseDiagnostic.Severity.SEVERE_WARNING,
+					code,
+					message,
+					line,
+					charPosition,
+					walker.getClass().getSimpleName(),
+					null,
+					source.variableName,
+					true,
+					"ast-walk",
+					null,
+					null);
+			source.diagnosticEmitted = true;
+		}
+	}
+
+	@SuppressWarnings("unchecked")
+	private void removeOpaqueQueryVariableWildcard(String queryRef) {
+		Object dictionaryObj = walker.queryColumnDictionaryMap.get(queryRef);
+		if (dictionaryObj instanceof Map<?, ?> dictionaryMapObj) {
+			removeWildcardKey((Map<String, Object>) dictionaryMapObj);
+		}
+		Object definitionObj = getQueryDefinitionSymbol(queryRef);
+		if (!(definitionObj instanceof Map<?, ?> definitionMapObj)) {
+			return;
+		}
+		Object embeddedDictionaryObj =
+				((Map<String, Object>) definitionMapObj).get(MUMBLE_QUERY_DICTIONARY_KEY);
+		if (embeddedDictionaryObj instanceof Map<?, ?> embeddedDictionaryMapObj) {
+			removeWildcardKey((Map<String, Object>) embeddedDictionaryMapObj);
+		}
+	}
+
+	private void removeWildcardKey(Map<String, Object> dictionary) {
+		String wildcardKey = null;
+		for (String key : dictionary.keySet()) {
+			if ("*".equalsIgnoreCase(key)) {
+				wildcardKey = key;
+				break;
+			}
+		}
+		if (wildcardKey != null) {
+			dictionary.remove(wildcardKey);
+		}
 	}
 
 	public Boolean collectQuerySymbolTable(String hdr, String alias, Map<String, Object> definitionTarget) {
@@ -19778,7 +20236,14 @@ public class SqlParseSymbolTreeHelper {
 			PredicateSubqueryMergeKind kind) {
 		boolean isSubquery = astReference != null && astReference.containsKey(MUMBLE_SELECT_KEY);
 		if (!isSubquery) {
+			Object pendingUnresolved = kind == PredicateSubqueryMergeKind.IN
+					? predicateFrameSymbols.remove(MUMBLE_UNRESOLVED_COLUMN_KEY) : null;
 			popPredicateFrameSymbolTableMerge(predicateFrameSymbols);
+			if (pendingUnresolved instanceof Map<?, ?> unresolved) {
+				mergeUnresolvedEntriesIntoCurrentScope((Map<String, Object>) unresolved);
+			} else if (pendingUnresolved != null) {
+				throw new IllegalStateException("Invalid unresolved-column bucket in IN predicate frame");
+			}
 			return;
 		}
 
@@ -20057,6 +20522,7 @@ public class SqlParseSymbolTreeHelper {
 		scopePayload.remove(TEMP_SET_OPERATION_OPERATOR_ANCHOR_CHAR_KEY);
 		scopePayload.remove(TEMP_PENDING_UNION_SETOP_FOR_NEXT_PARTICIPANT_KEY);
 		scopePayload.remove(TEMP_PENDING_INTERSECT_SETOP_FOR_NEXT_PARTICIPANT_KEY);
+		scopePayload.remove(TEMP_SET_OPERATION_QUERY_VARIABLE_MEMBERS_KEY);
 		scopePayload.remove(TEMP_SELECT_LIST_OUTPUT_ALIAS_SOURCE_ORDER_KEY);
 	}
 
