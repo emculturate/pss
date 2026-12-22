@@ -11,20 +11,20 @@ Packaged evidence from running **`pss-parse-5.1.4-1`** against every `.sql` file
 | [PACKAGE_README.md](./PACKAGE_README.md) | Original package layout (`examples/`, CSVs at source) |
 | [run_meta.json](./run_meta.json) | Parser JAR, statement/file counts, timing |
 
-## Evidence zip vs in-repo copy
+## External handoff vs in-repo copy
 
-The **zip** (`pss-parser-workplan-evidence-2026-12-22.zip`, ~682 entries) is the complete handoff besides row-level CSVs:
+The **full** handoff tree is `maestro_pss-parser-workplan-evidence/package/` (sibling to the `pss` repo). It is the complete bundle besides row-level CSVs:
 
-| In zip (`package/`) | In this repo folder |
+| In external `package/` | In this repo folder |
 |---------------------|---------------------|
 | `REPORT.md`, `INDEX.md`, `INDEX.json` | Copied |
 | `examples/by-first-blocker/` (~3 SQL per root cause) | **One canonical `.sql` per label** (45 folders) — see [TEST_FIXTURE_INDEX.md](./TEST_FIXTURE_INDEX.md) |
-| `examples/neutralization-chains/` (45 chains) | Not copied (large); paths in zip / Minos export |
+| `examples/neutralization-chains/` (45 chains) | Not copied (large); paths in external `package/` / Minos export |
 | `examples/by-residual-blocker/`, `examples/semantic-parse-ok/` | Not copied |
 
 **Minos tool (updated):** [TOOLING.md](./TOOLING.md) — `tools/pss-compatibility-assessment/` adds classifier labels (`REGEX_MATCH_OPERATOR`, `SUBSTRING_REGEX_2ARG`, `PARENTHESIZED_WITH_QUERY`, `CREATE_TABLE_IF_NOT_EXISTS`, refined `INSERT_TARGET_THEN_WITH`). Re-run assessment + `export_workplan_package.js` to refresh counts and examples.
 
-**Not in the zip:** `statements.csv`, `diagnostics.csv`, … — generated under Minos `tools/pss-compatibility-assessment/report/` (4427 diagnostic rows on the full baseline run). The fleet [REPORT.md](./REPORT.md) root-cause table predates four probe-only labels; the workplan appendix lists **39** grammar/lexer targets including classifier extensions.
+**Not in `package/`:** `statements.csv`, `diagnostics.csv`, … — generated under Minos `tools/pss-compatibility-assessment/report/` (4427 diagnostic rows on the full baseline run). The fleet [REPORT.md](./REPORT.md) root-cause table predates four probe-only labels; the workplan appendix lists **39** grammar/lexer targets including classifier extensions.
 
 ## Workplan
 
