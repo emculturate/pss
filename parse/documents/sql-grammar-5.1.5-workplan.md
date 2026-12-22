@@ -38,8 +38,11 @@
 | **17** | panto-template-remediation | Author remediation for classified extract rows |
 | **18** | consolidation worklist optional | Deferred PIVOT large-sample goldens |
 | **19** | MAESTRO minos Postgres fleet assessment (2026-12-22) | Corpus-driven Postgres / Snowflake gaps |
+| **20** | Pagoda runtime Postgres query corpus (not yet extracted) | Second Postgres fleet; 5.1.5 completion gate |
 
-**Corpus evidence (2026-12-22):** [maestro-minos-pss-514-assessment/](./maestro-minos-pss-514-assessment/) — 5.1.4 replay of 1952 MAESTRO SQL statements; drives **Entry 19** phasing and cross-links **Entries 2–7** and **12**.
+**Corpus evidence (2026-12-22):** [maestro-minos-pss-514-assessment/](./maestro-minos-pss-514-assessment/) — 5.1.4 replay of 1952 MAESTRO SQL statements; drives **Entry 19** phasing and cross-links **Entries 2–7** and **12**. Regression fixtures: [TEST_FIXTURE_INDEX.md](./maestro-minos-pss-514-assessment/TEST_FIXTURE_INDEX.md); Minos runner: [TOOLING.md](./maestro-minos-pss-514-assessment/TOOLING.md).
+
+**Not in repo yet:** SQL that the **Pagoda product** runs against **PostgreSQL** at runtime (distinct from the **Panto `Pagoda` domain**, which is Snowflake-oriented bound queries and snippets in the live extract). **Entry 20** and **Entry 1** closeout require extracting that corpus and running compatibility assessment before treating 5.1.5 Postgres coverage as complete.
 
 **RMCP timeout/degradation pack:** [parse/docs/rmcp-handoff/5.1.4-panto-outstanding/](../docs/rmcp-handoff/5.1.4-panto-outstanding/) — **closed** per [remaining-work-sequence.md](../docs/rmcp-handoff/5.1.4-panto-outstanding/remaining-work-sequence.md). No parser rows remain open there; Entries **30–31** adjudication is complete in the 5.1.4 archive.
 
@@ -68,6 +71,33 @@
 | **17** | Panto template author remediation | Author / product | **Tracking** — patterns 1–7 |
 | **18** | Deferred PIVOT large-sample goldens | Test (optional) | **Optional** |
 | **19** | MAESTRO minos Postgres transformation fleet | Corpus / enhancement | **Not started** |
+| **20** | Pagoda runtime Postgres query corpus + assessment | Corpus / gate | **Not started** |
+
+---
+
+## PostgreSQL / Snowflake dialect syntax — standard enhancement workflow
+
+**Applies to:** every **Postgres-targeted** grammar, lexer, walker, or generator change (**Entries 2, 3, 6, 12, 19**, and any new blocker opened from **Entry 20**). Agents and maintainers follow this in addition to the sample SQL from a fleet fixture or ticket.
+
+### 1 — Scope the clause family from Postgres, not from the fixture alone
+
+- Treat the fleet or ticket **sample query** as proof of demand, not as the full grammar target.
+- Research the **complete PostgreSQL syntax** for the clause or expression family (official PostgreSQL documentation BNF / syntax diagrams; note version assumptions in the workplan sub-step).
+- Break delivery into **enumerated steps and substeps** in the owning Entry (e.g. 19.2a before 19.2b): each sub-step names productions to add or extend, endpoint behavior (SCRIPT vs SQL), and acceptance SQL (fleet canonical + synthetic edge cases).
+- Add or extend regression tests so **each sub-step** has at least one dedicated test method before marking the sub-step done.
+
+### 2 — Snowflake symmetry and gap surfacing
+
+- For the same **clause family**, survey **comparable Snowflake** syntax (Snowflake SQL reference and existing `snowflake_*` / shared productions in `SQLSelectParser.g4`).
+- Record **feature equivalence gaps** in the Entry: Postgres-only forms, Snowflake-only forms, and shared ANSI shapes. Where Snowflake lacks a Postgres construct, either open a bounded enhancement (often **Entry 3**, **6**, or **12**) or document explicit deferral with rationale — do not assume “Snowflake never had this” without checking the grammar.
+- When symmetry work is in scope, add a short **“Snowflake follow-up”** bullet to the same sub-step or cross-link the target Entry.
+
+### 3 — Dialect warnings (`SqlGrammarDialectRuleRegistry`)
+
+- For **every Postgres-only** parse path introduced or completed in the sub-step, register **statement / position dialect affinity** and assert **Postgres-target warnings** at the source position in walker or parser-access tests (mixed Snowflake + Postgres in one statement remains **FATAL** per Entry **1**).
+- For each Postgres variation that uses **different syntax from Snowflake** for the same conceptual feature, ensure the Postgres path emits the expected **dialect warning**, not silent parse-as-generic-SQL.
+- When Step 2 uncovers **existing Snowflake-only** syntax that was parsed without dialect attribution because Postgres parity had not been compared, add **Snowflake dialect warnings** for those paths in the same change set or a linked sub-step — do not leave asymmetric surfaces unlabeled.
+- Update [sql-grammar-extensions-since-2026-01-01.md](./sql-grammar-extensions-since-2026-01-01.md) when user-visible dialect or grammar coverage changes.
 
 ---
 
@@ -262,6 +292,18 @@ findings rather than accepting or rejecting all differences by tag.
 
 **MAESTRO fleet gate (add to closeout):** after grammar slices land, re-run the Minos assessment (`run_assessment.js`) against `maestro-workspace` with the shipping parser JAR; compare statement pass rate, first-blocker counts, and residual semantic rows to [REPORT.md](./maestro-minos-pss-514-assessment/REPORT.md) baseline (43% pass on 5.1.4; 635/1105 failures neutralizable on grammar alone).
 
+**Pagoda runtime Postgres corpus gate (5.1.5 completion — Entry 20):** before signing off **5.1.5** Postgres syntax coverage, complete **Entry 20** end-to-end:
+
+1. Extract **all** stored SQL that Pagoda executes against **PostgreSQL** from the Pagoda application database (not the Panto catalog `Pagoda` domain — see Entry **20** distinction).
+2. Vendor the corpus under `parse/documents/pagoda-runtime-postgres-corpus/` with `README.md`, `REPORT.md`, and `TEST_FIXTURE_INDEX.md` mirroring the MAESTRO assessment layout.
+3. Run **PSS parser compatibility assessment** (Minos `pss-compatibility-assessment` or equivalent: SCRIPT when multi-statement, per-statement SQL otherwise; root-cause labels + `export_workplan_package.js` or in-repo copy).
+4. Merge **new** grammar/lexer blocker labels into **Entry 19** appendix (or open Entry sub-steps) with **Pagoda-runtime** provenance; implement or explicitly defer each label before closeout.
+5. Re-run assessment on the **shipping** parser JAR and record pass-rate / first-blocker delta vs the initial 5.1.4 (or first-corpus) baseline in release notes.
+
+Until step **3** has run at least once on a complete extract, do **not** claim full Postgres variability coverage for the Pagoda product line.
+
+**Related artifacts:** Entry **19** (MAESTRO), Panto live extract `514 defect and enhancement requirements/` (**Snowflake** Pagoda domain only), [PostgreSQL / Snowflake dialect syntax — standard enhancement workflow](#postgresql--snowflake-dialect-syntax--standard-enhancement-workflow).
+
 ---
 
 ## Entry 2 — Datetime PostgreSQL symmetry (Slice E) and generator
@@ -378,6 +420,8 @@ findings rather than accepting or rejecting all differences by tag.
 
 **MAESTRO fleet (Entry 19):** Slice **E** must include **named-argument** `MAKE_INTERVAL` (`months => n`, …) — 2 statements in the 2026-12-22 minos assessment ([REPORT.md](./maestro-minos-pss-514-assessment/REPORT.md) `NAMED_ARGUMENT`); neutralization chains tie this to `AGGREGATE_FILTER` in campus pre-scoring transforms.
 
+**Workflow:** follow [PostgreSQL / Snowflake dialect syntax — standard enhancement workflow](#postgresql--snowflake-dialect-syntax--standard-enhancement-workflow) for every Slice **E** sub-family (AGE, DATE_BIN, MAKE_*, JUSTIFY_*, clock timestamps).
+
 ---
 
 ## Entry 3 — Snowflake aggregate signatures, qualifiers, ordering, and wildcards
@@ -489,7 +533,7 @@ release slice. Lexer additions are not expected.
 | `… FILTER (WHERE …)` on aggregates | `AGGREGATE_FILTER` — 6 stmts | Postgres; register Postgres affinity |
 | `string_agg(x, ';') OVER (…)` | `STRING_AGG_AS_WINDOW` — 1 stmt residual | Ordered/window aggregate routing |
 
-Add focused regressions using paths listed in [INDEX.md](./maestro-minos-pss-514-assessment/INDEX.md) (`by-first-blocker` / `neutralization-chains`).
+Add focused regressions per [TEST_FIXTURE_INDEX.md](./maestro-minos-pss-514-assessment/TEST_FIXTURE_INDEX.md) (`SqlEventWalkerMaestroFleetAggregateSignaturesV0Test`); neutralization chains remain in the zip export.
 
 
 ---
@@ -1429,7 +1473,7 @@ For full row-by-row detail (record ID, domain/entity/query or bundle, first erro
 ## Entry 19 — MAESTRO minos Postgres transformation fleet (corpus-driven)
 
 **Status:** Not started — assessment evidence **2026-12-22**  
-**Evidence:** [maestro-minos-pss-514-assessment/](./maestro-minos-pss-514-assessment/) ([REPORT.md](./maestro-minos-pss-514-assessment/REPORT.md), [INDEX.md](./maestro-minos-pss-514-assessment/INDEX.md))  
+**Evidence:** [maestro-minos-pss-514-assessment/](./maestro-minos-pss-514-assessment/) ([REPORT.md](./maestro-minos-pss-514-assessment/REPORT.md), [TEST_FIXTURE_INDEX.md](./maestro-minos-pss-514-assessment/TEST_FIXTURE_INDEX.md), [TOOLING.md](./maestro-minos-pss-514-assessment/TOOLING.md))  
 **Source workspace:** MAESTRO `maestro-workspace` (minos products, analytics_load_monitoring, platform_analytics, pas_ad_hoc_scripts, redash utils)  
 **Parser baseline:** `pss-parse-5.1.4-1`, SCRIPT endpoint (+ per-statement SQL endpoint recorded in assessment)
 
@@ -1441,7 +1485,7 @@ For full row-by-row detail (record ID, domain/entity/query or bundle, first erro
 | Statements passing (no FATAL) | 847 (43%) |
 | Failures (syntax + semantic) | 1105 |
 | Failures neutralizable by grammar-only rewrites | 635 (57% of failures) |
-| Distinct **grammar / lexer** gap labels (assessment) | **35** (see appendix below; not only the headline “top four”) |
+| Distinct **grammar / lexer** gap labels (fleet REPORT) | **35** in first fleet drop; **+4** classifier labels in Minos tool (appendix) |
 | Headline volume drivers (first blocker) | `TRUNCATE … RESTART IDENTITY` (322), `trim` without `FROM` (227), `CREATE INDEX` variants (102), `INSERT … WITH` after target (23), `CREATE TEMP TABLE` (22), plus Snowflake DDL (60) and utilities/templates (111 maintenance, 86 Medusa slots) |
 
 The zip evidence bundle adds **45 neutralization chains** and **~50 `by-first-blocker` example folders** — blockers such as `INSERT_TARGET_THEN_WITH` often appear **late in a chain** (only **9** of **23** statements have it as the *sole* blocker) because the same script file usually opens with `TRUNCATE` / `trim` failures first.
@@ -1496,7 +1540,7 @@ Scripts underperform because most ETL pipelines interleave DML with `TRUNCATE`, 
 
 - [ ] **19.1a** — `TRUNCATE table [ONLY] … RESTART IDENTITY [CASCADE]` on Postgres truncate production; dialect flag via `SqlGrammarDialectRuleRegistry`.
 - [ ] **19.1b** — Postgres `trim` spec: `trim([leading\|trailing\|both] [characters] from] source)` including `trim(both 'x')` without `FROM`.
-- [ ] Tests: `SqlEventWalkerMaestroFleetPostgresEtlTests` (or split truncate/trim classes) seeded from `examples/by-first-blocker/` in the evidence package; goldens on SCRIPT + representative INSERT/UPDATE wrappers.
+- [ ] Tests: `SqlEventWalkerMaestroFleetPostgresEtlV0Test` — fixtures `TRUNCATE_RESTART_IDENTITY/01-*.sql`, `TRIM_WITHOUT_FROM/01-*.sql` ([TEST_FIXTURE_INDEX.md](./maestro-minos-pss-514-assessment/TEST_FIXTURE_INDEX.md)); goldens on SCRIPT + representative INSERT/UPDATE wrappers from same paths.
 
 **Acceptance:** neutralization replay of assessment rewrites passes for all **322 + 227** sole-blocker statements; no regression on existing Postgres `TRUNCATE` / `trim` Snowflake-neutral controls.
 
@@ -1514,16 +1558,32 @@ Bounded grammar/walker work for fleet blockers not covered by Entries **2–7**.
 
 - [ ] Extend `postgres_insert` (or `insert_source_primary` on the Postgres branch) to accept optional leading `with_query` **after** the target column list and **before** `query_expression` / `VALUES` / defaults — mirror Postgres BNF, not Snowflake’s `INSERT … SELECT`-only source shape.
 - [ ] Walker: treat the insert source like a `with_query` + inner `query_expression` for `def_*` / interface / CTE scope (same visibility rules as `WITH` leading a standalone `SELECT`).
-- [ ] Regression: all **23** fleet paths from INDEX.md `INSERT_TARGET_THEN_WITH` and chained examples (`05_1_1_insert_gdstudentbyterm`, campus quality-gate inserts, transfer `27.sql`, …).
+- [ ] Regression: class `SqlEventWalkerMaestroFleetPostgresInsertSourceV0Test` — all **23** fleet statements; minimum fixtures: `INSERT_TARGET_THEN_WITH/02-insert_into_aps_gdoperatingledger.sql`, `03-05_1_1_insert_gdstudentbyterm.sql`, [01-insert_gdyieldiq.sql](./maestro-minos-pss-514-assessment/examples/INSERT_TARGET_THEN_WITH/01-insert_gdyieldiq.sql).
 
 **Note:** This is distinct from `INSERT … WITH` at the **statement** prefix (already modeled elsewhere) and from `WITH` **inside** a subquery (`CTE_INSIDE_SUBQUERY`, 3 residuals).
 
 ##### 19.2b — Other Postgres query/DML gaps (fleet appendix)
 
-- [ ] `SELECT … WHERE …` without `FROM`; `DISTINCT ON`; `WITH RECURSIVE`; CTE column lists; `WITH` inside subquery (`CTE_INSIDE_SUBQUERY`) where product needs lineage
-- [ ] JSON operators; `AT TIME ZONE`; postfix `NOTNULL`/`ISNULL`; `SUBSTRING(x FROM pat)`; boolean sort keys `ORDER BY x IS NULL`
-- [ ] Array constructors and `::type[]` casts; `LIKE` / `NOT LIKE ALL|ANY (ARRAY[…])`; parenthesized join trees; `VALUES (-1, …)`; cast-in-`VALUES`; `concat ||` vs arithmetic precedence edge (`CONCAT_MIXED_WITH_ARITHMETIC` — 1 stmt, classify before implementing)
-- [ ] Keyword-as-identifier relaxations where Postgres allows (`hour`, etc.) — lexer/parser policy decision documented in extensions changelog
+Implement under `SqlEventWalkerMaestroFleetPostgresQueryV0Test` unless noted; **one test method per blocker label** using the canonical file in [TEST_FIXTURE_INDEX.md](./maestro-minos-pss-514-assessment/TEST_FIXTURE_INDEX.md).
+
+- [ ] `SELECT_WHERE_WITHOUT_FROM` — `01-testing_backfill_logic.sql`; probe chain ends in `OTHER_SYNTAX` on token `FROM` — deliver `SELECT … WHERE` without `FROM` **and** triage residual (may need nested `FROM (SELECT 1)` injection shape from Minos neutralizer)
+- [ ] `DISTINCT_ON` + `ORDER_BY_IS_NULL` — same backfill fixture; chain shows `ORDER BY Major_Cd IS NULL` inside `DISTINCT ON` subquery (neutralizes to PASS at `ORDER_BY_IS_NULL` step)
+- [ ] `CAST_IN_VALUES` — `testing_alerts_cases.sql` extract (`VALUES (…, '…'::timestamp, …)`)
+- [ ] `WITH_RECURSIVE`; `CTE_COLUMN_LIST`; `CTE_INSIDE_SUBQUERY` (residual)
+- [ ] JSON operators; `AT TIME ZONE`; postfix `NOTNULL`/`ISNULL`
+- [ ] `SUBSTRING(x FROM pat)` (`SUBSTRING_FROM`); two-argument regex `SUBSTRING(x, 'pattern')` (`SUBSTRING_REGEX_2ARG` — classifier; see `insert_into_aps_eabcourselkp.sql` neutralization chain in zip)
+- [ ] Array constructors; `ARRAY(SELECT …)`; `::type[]`; `LIKE` / `NOT LIKE ALL|ANY (ARRAY[…])`
+- [ ] `PARENTHESIZED_JOIN`; `NEGATIVE_LITERAL_IN_VALUES`; `BOOLEAN_IS_TRUE`
+- [ ] `concat ||` vs `+` precedence (`CONCAT_MIXED_WITH_ARITHMETIC` — 1 stmt; classify before implementing)
+- [ ] Keyword-as-identifier (`hour`, …) — policy in extensions changelog
+
+##### 19.2c — Classifier extensions (Minos tool; probe or next fleet run)
+
+Add to `SqlEventWalkerMaestroFleetPostgresQueryV0Test` (or DDL class) with **synthetic + fleet** SQL once located:
+
+- [ ] `REGEX_MATCH_OPERATOR` — `~`, `~*`, `!~`, `!~*`
+- [ ] `PARENTHESIZED_WITH_QUERY` — `(WITH cte AS (…) SELECT …)`
+- [ ] `CREATE_TABLE_IF_NOT_EXISTS` — coordinate **Entry 12** (`SqlEventWalkerMaestroFleetPostgresDdlV0Test`)
 
 Register Postgres-only paths on the statement dialect collector; mixed Snowflake+Postgres in one statement remains FATAL per Entry **1** policy.
 
@@ -1542,12 +1602,27 @@ Register Postgres-only paths on the statement dialect collector; mixed Snowflake
 #### 19.5 — Corpus gate and maintenance
 
 - [ ] Copy or CI-mount Minos `pss_assessment` runner; publish pass-rate and blocker delta vs 5.1.4 baseline in release notes
-- [ ] Optional: opt-in slow regression profile `-Pmaestro-fleet` replaying packaged example SQL only (default accuracy suite unchanged)
-- [ ] When closing Entry 19, attach updated `statements.csv` row counts per blocker column to this folder (zip handoff does not include CSV)
+- [ ] Optional: opt-in slow regression profile `-Pmaestro-fleet` loading SQL from `maestro-minos-pss-514-assessment/examples/by-first-blocker/**` (default accuracy suite unchanged)
+- [ ] When closing Entry 19, copy Minos `report/statements.csv` into this folder and refresh [TEST_FIXTURE_INDEX.md](./maestro-minos-pss-514-assessment/TEST_FIXTURE_INDEX.md) counts
 
-### Appendix — grammar / lexer gaps (5.1.4 fleet, full inventory)
+### Regression test classes (Entry 19)
 
-From [REPORT.md § Root causes](./maestro-minos-pss-514-assessment/REPORT.md). **First** = first error on the statement; **Involved** = appears anywhere in the neutralization chain; **Sole** = parses once only this construct is stripped.
+| Class | Phase | Scope |
+|-------|-------|--------|
+| `SqlEventWalkerMaestroFleetPostgresEtlV0Test` | 19.1 | `TRUNCATE_RESTART_IDENTITY`, `TRIM_WITHOUT_FROM` |
+| `SqlEventWalkerMaestroFleetPostgresInsertSourceV0Test` | 19.2a | `INSERT_TARGET_THEN_WITH` |
+| `SqlEventWalkerMaestroFleetPostgresQueryV0Test` | 19.2b–c | Query/DML grammar appendix (+ probe labels) |
+| `SqlEventWalkerMaestroFleetPostgresDdlV0Test` | 19.3 | Temp table, index variants, `CREATE TABLE IF NOT EXISTS` |
+| `SqlEventWalkerMaestroFleetSnowflakeDmlV0Test` | 19.4 | MERGE, variant path, Snowflake DDL |
+| `SqlEventWalkerMaestroFleetAggregateSignaturesV0Test` | 3 + 19 | Overlap Entry **3** fleet aggregates |
+| `SqlEventWalkerMaestroFleetStringLiteralV0Test` | 6 + 19 | Overlap Entry **6** backslash / `E''` |
+| `SqlEventWalkerMaestroFleetSubstitutionQualifierV0Test` | 10 | `<schema>.table` variable placement |
+
+Per-label canonical paths: [TEST_FIXTURE_INDEX.md](./maestro-minos-pss-514-assessment/TEST_FIXTURE_INDEX.md).
+
+### Appendix — grammar / lexer gaps (5.1.4 fleet + Minos classifier)
+
+Fleet counts from [REPORT.md § Root causes](./maestro-minos-pss-514-assessment/REPORT.md). **First** / **Involved** / **Sole** as in the assessment. Rows with **fleet n/a** are implemented in Minos `rootcause.js` but had no first-blocker hit in the Dec 2026 full scan — still ship grammar tests (synthetic or chain-extracted SQL).
 
 | Label | First | Involved | Sole | Phase |
 |-------|------:|---------:|-----:|-------|
@@ -1586,8 +1661,12 @@ From [REPORT.md § Root causes](./maestro-minos-pss-514-assessment/REPORT.md). *
 | `BOOLEAN_IS_TRUE` | 0 | 1 | 0 | 19.2b |
 | `ORDER_BY_IS_NULL` | 0 | 1 | 0 | 19.2b |
 | `STRING_AGG_AS_WINDOW` | 0 | 1 | 0 | 3 / 19.2b |
+| `CREATE_TABLE_IF_NOT_EXISTS` | — | — | — | 19.2c / 12 (classifier only) |
+| `REGEX_MATCH_OPERATOR` | — | — | — | 19.2c |
+| `SUBSTRING_REGEX_2ARG` | — | — | — | 19.2b (see `eabcourselkp` chain) |
+| `PARENTHESIZED_WITH_QUERY` | — | — | — | 19.2c |
 
-Labels with **first = 0** never surface as the first syntax error but still block statements deeper in neutralization chains (often combined with `INSERT_TARGET_THEN_WITH` or `INSERT … finance` recursive CTE shapes).
+Labels with **first = 0** in the fleet table never surface as the first syntax error but still block statements deeper in neutralization chains (often combined with `INSERT_TARGET_THEN_WITH` or finance `WITH RECURSIVE` inserts).
 
 ### Out of scope (document, do not implement as query lineage)
 
@@ -1609,13 +1688,76 @@ Labels with **first = 0** never surface as the first syntax error but still bloc
 | **12** | Index / `OR REPLACE` / structured truncate options |
 | **13** | Generator follow-through for new Postgres surfaces |
 | **17** | Semantic duplicate interfaces / insert mismatch patterns |
+| **20** | Pagoda runtime Postgres corpus — second fleet; **5.1.5 completion gate** (Entry **1**) |
+
+**Enhancement workflow:** all Postgres grammar work under Entry **19** (and linked Entries **2–7**, **12**) must follow [PostgreSQL / Snowflake dialect syntax — standard enhancement workflow](#postgresql--snowflake-dialect-syntax--standard-enhancement-workflow).
 
 ### Acceptance (Entry 19 closeout)
 
 1. Minos assessment **Postgres product** statement pass rate improves vs 5.1.4 baseline (owner sets target; suggest ≥75% for `minos/products/aps` + `campus` excluding out-of-scope utilities).
 2. Zero regressions on default parser result-accuracy suite.
-3. Each implemented blocker category has ≥1 SQL regression traced to fleet example path in INDEX.md.
+3. Each implemented blocker category has ≥1 SQL regression using the canonical fixture in [TEST_FIXTURE_INDEX.md](./maestro-minos-pss-514-assessment/TEST_FIXTURE_INDEX.md) (or documented synthetic SQL for classifier-only rows).
 4. `sql-grammar-extensions-since-2026-01-01.md` updated for user-visible Postgres/Snowflake additions.
+
+Entry **19** closeout does **not** by itself satisfy the **5.1.5** ship gate for Pagoda product Postgres SQL — that requires **Entry 20** (see Entry **1**).
+
+---
+
+## Entry 20 — Pagoda runtime PostgreSQL query corpus (extraction + assessment)
+
+**Status:** Not started — **no corpus file is in this repository today** (2026-12-22).  
+**Distinct from:** Panto catalog domain **`Pagoda`** (~94 bound queries + snippets in `bound_queries_11-10-2026.csv` / `snippets-11-10-2026.csv`), which are **Snowflake-oriented** template SQL for Query Tool / RMCP, not SQL executed inside Pagoda against a customer Postgres database.
+
+### Why this entry exists
+
+MAESTRO/minos (**Entry 19**) covers **transformation-fleet** Postgres ETL scripts in `maestro-workspace`. Pagoda additionally runs **stored or generated SQL against PostgreSQL** in product runtime (reports, exports, institutional connectors, etc.). That body of text was **not** extracted into `pss` during the 5.1.4 Panto extract work. Without a dedicated corpus and assessment, Postgres grammar gaps unique to Pagoda runtime SQL are invisible in the workplan.
+
+### Goals
+
+1. **Extract** a complete, deduplicated corpus of Postgres-target SQL from the Pagoda application database (owner supplies connection, schema, and export query — typically tables holding saved queries, report SQL, job definitions, or similar; document the exact filter in the corpus `README.md`).
+2. **Package** evidence like Entry **19**: `REPORT.md`, optional `statements.csv` / diagnostics, `examples/by-first-blocker/`, and [TEST_FIXTURE_INDEX.md](./maestro-minos-pss-514-assessment/TEST_FIXTURE_INDEX.md)-style index under `parse/documents/pagoda-runtime-postgres-corpus/`.
+3. **Assess** with `pss-compatibility-assessment` (or the same Minos runner documented in [TOOLING.md](./maestro-minos-pss-514-assessment/TOOLING.md)): baseline **5.1.4** (or first shipping candidate), then re-run on **5.1.5** after grammar slices land.
+4. **Feed the workplan:** new blocker labels merge into Entry **19** appendix with provenance column **Pagoda-runtime**; duplicates against MAESTRO labels extend acceptance tests with Pagoda canonical SQL where shapes differ.
+5. Satisfy the **5.1.5 completion gate** in Entry **1** before owner sign-off on Postgres coverage for the Pagoda product.
+
+### Phases
+
+#### 20.1 — Corpus extraction (P0)
+
+- [ ] **20.1a** — Owner documents Pagoda DB source(s): table(s), column(s), versioning, and inclusion rules (e.g. active-only, exclude test tenants, handle parameter placeholders).
+- [ ] **20.1b** — Export to files (one statement per file or normalized `statements.csv` + optional `.sql` tree); preserve stable ids for traceability.
+- [ ] **20.1c** — Check in corpus under `parse/documents/pagoda-runtime-postgres-corpus/` with `README.md` (provenance, row counts, export date, PII/redaction policy).
+
+#### 20.2 — Compatibility assessment (P0)
+
+- [ ] **20.2a** — Run assessment on **5.1.4** parser JAR; publish `REPORT.md` with first-blocker / involved / sole counts and semantic residual bucket.
+- [ ] **20.2b** — Copy canonical examples per root-cause label; maintain `TEST_FIXTURE_INDEX.md` mapping label → regression class.
+- [ ] **20.2c** — Compare blocker label set to Entry **19** appendix; tag **new-only**, **overlap**, and **Pagoda-only volume** in the report.
+
+#### 20.3 — Workplan integration (P1)
+
+- [ ] **20.3a** — For each **new** label, add Entry **19** sub-step or cross-link (**2**, **3**, **6**, **12**) with Pagoda-runtime counts.
+- [ ] **20.3b** — Implement grammar using [PostgreSQL / Snowflake dialect syntax — standard enhancement workflow](#postgresql--snowflake-dialect-syntax--standard-enhancement-workflow).
+- [ ] **20.3c** — Add regression class prefix e.g. `SqlEventWalkerPagodaRuntimePostgresV0Test` (or extend MAESTRO fleet classes when label is shared).
+
+#### 20.4 — 5.1.5 release re-assessment (gate)
+
+- [ ] Re-run full Pagoda runtime corpus on shipping **5.1.5** JAR; attach delta to Entry **1** release notes and corpus `REPORT.md`.
+
+### Out of scope
+
+| Bucket | Rationale |
+|--------|-----------|
+| Panto `Pagoda` domain Snowflake snippets | Covered by Entry **1** Panto extract / Entry **17** remediation |
+| Non-Postgres Pagoda SQL (if any) | Tag and exclude in export filter; document in README |
+| Pagoda application UI / API | Product code; only SQL text is in scope |
+
+### Acceptance (Entry 20 closeout)
+
+1. Complete corpus lives in-repo with documented extraction method and statement count.
+2. At least one full **5.1.4** (or first-baseline) and one **5.1.5** assessment report exists.
+3. Every **new** grammar/lexer first-blocker label from Pagoda runtime has a workplan owner (Entry **19** or linked entry) and ≥1 regression fixture.
+4. Entry **1** Pagoda runtime Postgres corpus gate checklist is satisfied.
 
 ---
 

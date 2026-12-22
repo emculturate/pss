@@ -1,0 +1,3 @@
+root_cause: INVALID_SQL_HASH_COMMENT
+failing_statements_in_assessment: 2
+examples_in_this_folder: 2

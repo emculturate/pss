@@ -1,0 +1,3 @@
+root_cause: CAST_IN_VALUES
+failing_statements_in_assessment: 1
+examples_in_this_folder: 1

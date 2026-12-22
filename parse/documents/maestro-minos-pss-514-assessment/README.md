@@ -18,11 +18,13 @@ The **zip** (`pss-parser-workplan-evidence-2026-12-22.zip`, ~682 entries) is the
 | In zip (`package/`) | In this repo folder |
 |---------------------|---------------------|
 | `REPORT.md`, `INDEX.md`, `INDEX.json` | Copied |
-| `examples/by-first-blocker/` (~3 SQL files per root cause) | One canonical file for `INSERT_TARGET_THEN_WITH` under `examples/` |
-| `examples/neutralization-chains/` (45 chains: `00-original.sql`, stepped rewrites, `CHAIN.md`) | Not copied (large) |
+| `examples/by-first-blocker/` (~3 SQL per root cause) | **One canonical `.sql` per label** (45 folders) — see [TEST_FIXTURE_INDEX.md](./TEST_FIXTURE_INDEX.md) |
+| `examples/neutralization-chains/` (45 chains) | Not copied (large); paths in zip / Minos export |
 | `examples/by-residual-blocker/`, `examples/semantic-parse-ok/` | Not copied |
 
-**Not in the zip:** `files.csv`, `statements.csv`, `diagnostics.csv`, `raw_diagnostics.jsonl` — generated under Minos `pss_assessment/report/` when re-running the assessment (see **Reproduce** in [REPORT.md](./REPORT.md)). Those files list **every** statement, blocker chain, and diagnostic (4427 diagnostic rows on the baseline run); the REPORT aggregates **35** distinct **grammar/lexer** gap labels plus semantic and out-of-scope buckets.
+**Minos tool (updated):** [TOOLING.md](./TOOLING.md) — `tools/pss-compatibility-assessment/` adds classifier labels (`REGEX_MATCH_OPERATOR`, `SUBSTRING_REGEX_2ARG`, `PARENTHESIZED_WITH_QUERY`, `CREATE_TABLE_IF_NOT_EXISTS`, refined `INSERT_TARGET_THEN_WITH`). Re-run assessment + `export_workplan_package.js` to refresh counts and examples.
+
+**Not in the zip:** `statements.csv`, `diagnostics.csv`, … — generated under Minos `tools/pss-compatibility-assessment/report/` (4427 diagnostic rows on the full baseline run). The fleet [REPORT.md](./REPORT.md) root-cause table predates four probe-only labels; the workplan appendix lists **39** grammar/lexer targets including classifier extensions.
 
 ## Workplan
 

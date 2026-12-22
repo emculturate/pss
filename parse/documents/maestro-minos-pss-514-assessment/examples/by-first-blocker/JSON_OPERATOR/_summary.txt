@@ -1,0 +1,3 @@
+root_cause: JSON_OPERATOR
+failing_statements_in_assessment: 6
+examples_in_this_folder: 3

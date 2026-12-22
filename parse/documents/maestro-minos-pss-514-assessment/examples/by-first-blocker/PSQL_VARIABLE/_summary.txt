@@ -1,0 +1,3 @@
+root_cause: PSQL_VARIABLE
+failing_statements_in_assessment: 3
+examples_in_this_folder: 3

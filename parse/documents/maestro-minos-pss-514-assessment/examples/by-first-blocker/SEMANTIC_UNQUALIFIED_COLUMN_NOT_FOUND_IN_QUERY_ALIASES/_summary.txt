@@ -1,0 +1,3 @@
+root_cause: SEMANTIC:UNQUALIFIED_COLUMN_NOT_FOUND_IN_QUERY_ALIASES
+failing_statements_in_assessment: 15
+examples_in_this_folder: 3

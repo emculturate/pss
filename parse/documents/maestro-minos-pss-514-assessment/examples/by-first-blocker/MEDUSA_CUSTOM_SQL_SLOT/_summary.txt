@@ -1,0 +1,3 @@
+root_cause: MEDUSA_CUSTOM_SQL_SLOT
+failing_statements_in_assessment: 86
+examples_in_this_folder: 3

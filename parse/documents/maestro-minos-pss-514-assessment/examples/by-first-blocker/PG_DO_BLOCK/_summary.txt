@@ -1,0 +1,3 @@
+root_cause: PG_DO_BLOCK
+failing_statements_in_assessment: 4
+examples_in_this_folder: 3

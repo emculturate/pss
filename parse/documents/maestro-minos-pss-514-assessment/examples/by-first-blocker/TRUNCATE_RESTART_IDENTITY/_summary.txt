@@ -1,0 +1,3 @@
+root_cause: TRUNCATE_RESTART_IDENTITY
+failing_statements_in_assessment: 322
+examples_in_this_folder: 3

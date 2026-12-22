@@ -1,0 +1,3 @@
+root_cause: SNOWFLAKE_CREATE_OR_REPLACE
+failing_statements_in_assessment: 60
+examples_in_this_folder: 3

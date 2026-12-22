@@ -1,0 +1,3 @@
+root_cause: SET_SESSION
+failing_statements_in_assessment: 1
+examples_in_this_folder: 1

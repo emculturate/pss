@@ -1,0 +1,3 @@
+root_cause: CREATE_TEMP_TABLE
+failing_statements_in_assessment: 22
+examples_in_this_folder: 3

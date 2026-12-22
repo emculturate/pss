@@ -1,0 +1,16 @@
+-- root_cause: MERGE_STATEMENT
+-- path: analytics_load_monitoring/load_monitoring/pretransform_insert_into_dataset_member.sql
+-- lines: 5-12
+-- statement_kind: MERGE
+-- primary: REPORT_ERROR @ 5:0 token=MERGE
+-- message: Line 5:0 - unexpected input: 'MERGE' in rule script: MERGE INTO DATASET_MEMBER USING MEMBER_STG
+-- blocker_chain: MERGE_STATEMENT
+-- residual: MERGE_STATEMENT (FAIL)
+MERGE INTO DATASET_MEMBER USING MEMBER_STG
+    ON DATASET_MEMBER.MEMBER_SCHEMA = MEMBER_STG.MEMBER_SCHEMA
+    WHEN MATCHED THEN
+UPDATE SET DATASET_MEMBER.MEMBER_NAME = MEMBER_STG.MEMBER_NAME
+    WHEN NOT MATCHED THEN
+INSERT (MEMBER_SCHEMA, MEMBER_NAME, TIME_ZONE)
+VALUES ( MEMBER_STG.MEMBER_SCHEMA
+       , MEMBER_STG.MEMBER_NAME, TIME_ZONE);

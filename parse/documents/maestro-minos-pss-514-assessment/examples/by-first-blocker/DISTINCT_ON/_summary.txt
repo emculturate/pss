@@ -1,0 +1,3 @@
+root_cause: DISTINCT_ON
+failing_statements_in_assessment: 8
+examples_in_this_folder: 3
