@@ -1,0 +1,10 @@
+{
+  "parser_jar": "/Users/ghowe/.cursor/extensions/rmcp-tools.rmcp-0.7.0/resources/pss-parse-5.1.4-1-fat.jar",
+  "parser_version": "5.1.4-1",
+  "workspace": "/Users/ghowe/Development/maestro-workspace",
+  "files": 1192,
+  "statements": 1952,
+  "diagnostics_rows": 4427,
+  "elapsed_s": 101,
+  "run_at": "2026-12-22T05:02:26.397Z"
+}
